@@ -41,6 +41,7 @@ typedef enum {
     HEADTRACKER_NONE   = 0,
     HEADTRACKER_SERIAL = 1,
     HEADTRACKER_MSP    = 2,
+    HEADTRACKER_DJI_RC     = 3,
     HEADTRACKER_UNKNOWN = 0xFF
 } headTrackerDevType_e;
 
@@ -78,6 +79,9 @@ typedef struct headTrackerConfig_s {
     float pan_ratio;
     float tilt_ratio;
     float roll_ratio;
+    uint8_t dji_rc_pitch_channel;
+    uint8_t dji_rc_yaw_channel;
+    uint8_t dji_rc_roll_channel;
 } headTrackerConfig_t;
 
 #ifdef USE_HEADTRACKER
