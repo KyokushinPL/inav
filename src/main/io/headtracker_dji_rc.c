@@ -96,6 +96,9 @@ static bool headTrackerRchIsValid(const headTrackerDevice_t *dev) {
 }
 
 void djiRcHeadTrackerInit(void) {
+    if (headTrackerConfig()->devType != HEADTRACKER_DJI_RC) {
+        return;
+    }
     headTrackerCommonSetDevice(&headTrackerRchDevice);
     isReady = true;
 }
