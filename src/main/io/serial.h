@@ -62,6 +62,8 @@ typedef enum {
     /* 28 is left free: the Configurator already assigns it to the MassZero thermal
      * camera, whose firmware side is not on this branch yet. */
     FUNCTION_ESC_SRXL2                  = (1 << 29), // 536870912: Spektrum Smart ESC (Smart Throttle)
+    /* Bit 31 is not usable: cliSerial does `1 << bit` on a signed int. */
+    FUNCTION_HEADTRACKER_SBUS           = (1 << 30), // 1073741824: DJI O4 / Goggles 3 SBUS head tracker
 } serialPortFunction_e;
 
 #define FUNCTION_VTX_MSP FUNCTION_MSP_OSD
