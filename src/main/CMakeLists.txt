@@ -401,6 +401,8 @@ main_sources(COMMON_SRC
     io/headtracker_msp.h
     io/headtracker_dji_rc.c
     io/headtracker_dji_rc.h
+    io/headtracker_dji_sbus.c
+    io/headtracker_dji_sbus.h
     io/osd_dji_hd.c
     io/osd_dji_hd.h
     io/lights.c
