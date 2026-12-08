@@ -1,0 +1,65 @@
+name: remove programmingFrameworkRateHz
+on:
+  push:
+    branches: [feature/dji-sbus-headtracker]
+    paths: [.github/workflows/remove-programming-framework-rate.yml]
+permissions:
+  contents: write
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/dji-sbus-headtracker
+      - name: Remove the setting and keep the task at 10 Hz
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+
+          def sub(path, old, new):
+              p = Path(path)
+              text = p.read_text()
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected 1 match, found {count}")
+              p.write_text(text.replace(old, new, 1))
+
+          sub(
+              "src/main/fc/config.c",
+              "#else\nPG_REGISTER_WITH_RESET_TEMPLATE(systemConfig_t, systemConfig, PG_SYSTEM_CONFIG, 8);\n#endif\n",
+              "#else\nPG_REGISTER_WITH_RESET_TEMPLATE(systemConfig_t, systemConfig, PG_SYSTEM_CONFIG, 7);\n#endif\n",
+          )
+          sub(
+              "src/main/fc/config.c",
+              "    .craftName = SETTING_NAME_DEFAULT,\n    .pilotName = SETTING_NAME_DEFAULT,\n    .programmingFrameworkRateHz = 10\n);\n",
+              "    .craftName = SETTING_NAME_DEFAULT,\n    .pilotName = SETTING_NAME_DEFAULT\n);\n",
+          )
+          sub(
+              "src/main/fc/config.h",
+              "    char pilotName[MAX_NAME_LENGTH + 1];\n    uint8_t programmingFrameworkRateHz;\n} systemConfig_t;\n",
+              "    char pilotName[MAX_NAME_LENGTH + 1];\n} systemConfig_t;\n",
+          )
+          sub(
+              "src/main/fc/fc_tasks.c",
+              "#ifdef USE_PROGRAMMING_FRAMEWORK\n    setTaskEnabled(TASK_PROGRAMMING_FRAMEWORK, true);\n    rescheduleTask(TASK_PROGRAMMING_FRAMEWORK,\n                   TASK_PERIOD_HZ(systemConfig()->programmingFrameworkRateHz));\n#endif\n",
+              "#ifdef USE_PROGRAMMING_FRAMEWORK\n    setTaskEnabled(TASK_PROGRAMMING_FRAMEWORK, true);\n#endif\n",
+          )
+          sub(
+              "src/main/fc/settings.yaml",
+              "      - name: programming_framework_rate_hz\n        description: \"Programming Framework / Logic Conditions update rate in Hz (10-100)\"\n        default_value: 10\n        min: 10\n        max: 100\n        field: programmingFrameworkRateHz\n        type: uint8_t\n        condition: USE_PROGRAMMING_FRAMEWORK\n",
+              "",
+          )
+          blob = Path("src/main/fc/settings.yaml").read_text() + Path("src/main/fc/config.c").read_text() + Path("src/main/fc/config.h").read_text() + Path("src/main/fc/fc_tasks.c").read_text()
+          if "programmingFrameworkRateHz" in blob or "programming_framework_rate_hz" in blob:
+              raise SystemExit("symbol still present")
+          print("removed")
+          PY
+      - name: Commit on the feature branch and drop this workflow
+        run: |
+          git config user.name "KyokushinPL"
+          git config user.email "kyokushin@bmw-sport.pl"
+          git add src/main/fc/config.c src/main/fc/config.h src/main/fc/fc_tasks.c src/main/fc/settings.yaml
+          git rm -f .github/workflows/remove-programming-framework-rate.yml
+          git commit -m "Remove programmingFrameworkRateHz." -m "Work in progress, under development. The programming framework stays at a fixed 10 Hz, matching feature/dji-rc-headtracker. PG_SYSTEM_CONFIG without USE_AUTO_TRANSITION is back at version 7."
+          git push origin HEAD:feature/dji-sbus-headtracker
