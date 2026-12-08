@@ -107,7 +107,7 @@ PG_RESET_TEMPLATE(featureConfig_t, featureConfig,
 #ifdef USE_AUTO_TRANSITION
 PG_REGISTER_WITH_RESET_TEMPLATE(systemConfig_t, systemConfig, PG_SYSTEM_CONFIG, 11);
 #else
-PG_REGISTER_WITH_RESET_TEMPLATE(systemConfig_t, systemConfig, PG_SYSTEM_CONFIG, 8);
+PG_REGISTER_WITH_RESET_TEMPLATE(systemConfig_t, systemConfig, PG_SYSTEM_CONFIG, 7);
 #endif
 
 PG_RESET_TEMPLATE(systemConfig_t, systemConfig,
@@ -134,8 +134,7 @@ PG_RESET_TEMPLATE(systemConfig_t, systemConfig,
     .vtolMcThrReservePercent = SETTING_VTOL_MC_THR_RESERVE_PERCENT_DEFAULT,
 #endif
     .craftName = SETTING_NAME_DEFAULT,
-    .pilotName = SETTING_NAME_DEFAULT,
-    .programmingFrameworkRateHz = 10
+    .pilotName = SETTING_NAME_DEFAULT
 );
 
 PG_REGISTER_WITH_RESET_TEMPLATE(beeperConfig_t, beeperConfig, PG_BEEPER_CONFIG, 2);

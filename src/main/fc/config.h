@@ -97,7 +97,6 @@ typedef struct systemConfig_s {
 #endif
     char craftName[MAX_NAME_LENGTH + 1];
     char pilotName[MAX_NAME_LENGTH + 1];
-    uint8_t programmingFrameworkRateHz;
 } systemConfig_t;
 
 PG_DECLARE(systemConfig_t, systemConfig);
