@@ -63,6 +63,7 @@ static djiAxis_t axes[3];                               // pan, tilt, roll
 static headTrackerDevType_e djiType = HEADTRACKER_NONE; // set once the backend works
 static bool djiValid;
 static bool prevRecenter;
+static bool recenterPending;                            // an edge seen while tracking was paused
 static bool sampleNeeded = true;                        // after a pause the first goggles frame always counts
 
 // SBUS receiver. The ISR fills frame and sets frameDone; the task copies it and clears frameDone.
@@ -219,12 +220,12 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
     const int32_t maxStep = newSample ? DJI_HT_MAX_STEP : 0;
 
     // Any edge of HEADTRACKER RECENTER stores the current angle as zero. An edge
-    // while tracking is paused applies on resume.
+    // while tracking is paused, even a quick tap, is kept and applied on resume.
     const bool recenter = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
-    const bool setZero = djiValid && recenter != prevRecenter;
-    if (djiValid) {
-        prevRecenter = recenter;
-    }
+    const bool recenterEdge = recenterPending || recenter != prevRecenter;
+    const bool setZero = djiValid && recenterEdge;
+    recenterPending = !djiValid && recenterEdge;
+    prevRecenter = recenter;
 
     for (int i = 0; i < 3; i++) {
         if (channel[i] == 0 || channel[i] > channelCount) {
