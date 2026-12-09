@@ -2323,7 +2323,7 @@ DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000
 
 ### headtracker_dji_sbus_inverted
 
-DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF. F4 boards need a hardware inverter on that UART; without one, use a non-inverted signal and OFF
+DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF. F4 and AT32 boards need a board inverter on that UART (F7/H7 invert internally); without one, use a non-inverted signal and OFF
 
 | Default | Min | Max |
 | --- | --- | --- |

@@ -31,8 +31,9 @@
  *
  * The UART is only used when the user assigns it, like any other serial
  * function. Nothing is claimed at boot. Hardware UARTs only, RX only.
- * Inverted SBUS needs a UART with an inverter (built in on F7/H7/AT32, a board
- * inverter on F4); otherwise feed a non-inverted signal and set inverted OFF.
+ * Inverted SBUS needs a UART that can invert its RX: built in on F7/H7, and on
+ * F4/AT32 only where the board has an inverter on that UART. Otherwise feed a
+ * non-inverted signal and set headtracker_dji_sbus_inverted = OFF.
  *
  * CLI. UART1 = 0:
  *   serial 0 DJI_SBUS
@@ -47,6 +48,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "platform.h"
@@ -201,7 +203,9 @@ static void djiSbusDataReceive(uint16_t c, void *data)
 
 static bool frameIsFresh(timeUs_t now)
 {
-    return haveFrame && cmpTimeUs(now, lastFrameUs) <= DJI_SBUS_TIMEOUT_US;
+    // A negative age is a wrapped or impossible delta, never fresh.
+    const timeDelta_t age = cmpTimeUs(now, lastFrameUs);
+    return haveFrame && age >= 0 && age <= DJI_SBUS_TIMEOUT_US;
 }
 
 static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
@@ -211,16 +215,23 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
     if (parser.frameDone) {
         sbusChannels_t channels;
         memcpy(&channels, (const void *)&parser.channels, sizeof(channels));
-        // Age counts from reception, so a frame left waiting is not made fresh again.
-        lastFrameUs = parser.frameUs;
-        haveFrame = true;
+        const timeUs_t frameUs = parser.frameUs;
         parser.frameDone = false;
+        // A gap in reception longer than the timeout restarts the output from
+        // neutral, even if the gap fell between two task calls.
+        if (!frameIsFresh(frameUs)) {
+            headTrackerRecenterHold();
+        }
+        // Age counts from reception, so a frame left waiting is not made fresh again.
+        lastFrameUs = frameUs;
+        haveFrame = true;
         lastFlags = channels.flags;
-        // Signal-loss only means "repeated frame". Goggles still carry the angle.
-        // Failsafe is the bit that must drop tracking.
+        // Failsafe drops tracking. Signal-loss marks a repeated frame: it keeps
+        // the link fresh but moves the output only if the angles really changed.
         if ((lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) == 0) {
+            newSample = (lastFlags & SBUS_FLAG_SIGNAL_LOSS) == 0
+                || memcmp(&channels, &lastChannels, offsetof(sbusChannels_t, flags)) != 0;
             lastChannels = channels;
-            newSample = true;
         }
     }
 
@@ -231,6 +242,9 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         dev->tilt = 0;
         dev->roll = 0;
         frameFresh = false;
+        if (!frameIsFresh(now)) {
+            haveFrame = false;   // retired: only a new reception restores tracking
+        }
         headTrackerRecenterHold();
     } else {
         const headTrackerConfig_t *cfg = headTrackerConfig();
