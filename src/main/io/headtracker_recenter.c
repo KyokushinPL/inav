@@ -5,19 +5,17 @@
 
 #ifdef USE_HEADTRACKER
 
-#include "common/maths.h"
 #include "drivers/headtracker_common.h"
 #include "fc/rc_modes.h"
 #include "io/headtracker_recenter.h"
 
-// The incoming axis is linear. It can sit a little outside -2048..2047 because
-// SBUS 880..2159us is scaled across 1000..2000us. Folding that tail with a
-// 4096-step modulo flips the end of travel onto the opposite side.
-// Keep the recenter point as the raw sample and only stop the output at the
-// ends, so the zero does not move when the head reaches the stop.
-static int16_t stopHeadTracker(int32_t value)
-{
-    return (int16_t)constrain(value, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+// Same function body as headtracker_dji_rc.c on feature/dji-rc-headtracker.
+static int16_t wrapHeadTracker(int32_t value) {
+    value -= HEADTRACKER_RANGE_MIN;
+    value %= 4096;
+    if (value < 0) value += 4096;
+    value += HEADTRACKER_RANGE_MIN;
+    return (int16_t)value;
 }
 
 void headTrackerRecenterApply(int16_t *pan, int16_t *tilt, int16_t *roll)
@@ -34,9 +32,9 @@ void headTrackerRecenterApply(int16_t *pan, int16_t *tilt, int16_t *roll)
     }
     prevRecenter = recenterNow;
 
-    *pan = stopHeadTracker((int32_t)*pan - offsetPan);
-    *tilt = stopHeadTracker((int32_t)*tilt - offsetTilt);
-    *roll = stopHeadTracker((int32_t)*roll - offsetRoll);
+    *pan = wrapHeadTracker((int32_t)*pan - offsetPan);
+    *tilt = wrapHeadTracker((int32_t)*tilt - offsetTilt);
+    *roll = wrapHeadTracker((int32_t)*roll - offsetRoll);
 }
 
 #endif

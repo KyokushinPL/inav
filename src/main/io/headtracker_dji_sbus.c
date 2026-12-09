@@ -24,10 +24,11 @@
  *   yaw   -> pan   (INPUT_HEADTRACKER_PAN)
  *   pitch -> tilt  (INPUT_HEADTRACKER_TILT)
  *   roll  -> roll  (INPUT_HEADTRACKER_ROLL)
- * Servo mixer and GIMBAL HEADTRACKER both read those values. Recenter stores the
- * raw angle on any edge of HEADTRACKER RECENTER. The difference is not wrapped:
- * past either end of -2048..2047 the output stays there, so the zero point does
- * not move. The math is headTrackerRecenterApply() in headtracker_recenter.c.
+ * Servo mixer and GIMBAL HEADTRACKER both read those values. Recenter is the
+ * DJI_RC path: any edge of HEADTRACKER RECENTER stores the angle, then the
+ * difference wraps on the same -2048..2047 circle. The math is
+ * headTrackerRecenterApply() in headtracker_recenter.c. Replace that
+ * function when feature/dji-rc-headtracker changes.
  *
  * CLI (port id is the same as `serial`: UART1 = 0, UART2 = 1, ...):
  *   serial 5 +30
