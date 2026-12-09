@@ -1,0 +1,79 @@
+name: add DJI_SBUS settings
+on:
+  push:
+    branches: [feature/dji-sbus-headtracker-experimental]
+    paths: [.github/workflows/add-dji-sbus-settings.yml]
+permissions:
+  contents: write
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/dji-sbus-headtracker-experimental
+      - name: Add DJI_SBUS to the headtracker settings
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+          p = Path("src/main/fc/settings.yaml")
+          text = p.read_text()
+          old_enum = '    values: ["NONE", "SERIAL", "MSP", "DJI_RC"]\n'
+          new_enum = '    values: ["NONE", "SERIAL", "MSP", "DJI_RC", "DJI_SBUS"]\n'
+          if text.count(old_enum) != 1:
+              raise SystemExit("enum count %s" % text.count(old_enum))
+          text = text.replace(old_enum, new_enum, 1)
+          old_members = "      field: dji_rc_roll_channel\n      min: 0\n      max: 32\n  - name: PG_GEOZONE_CONFIG\n"
+          new_members = (
+              "      field: dji_rc_roll_channel\n"
+              "      min: 0\n"
+              "      max: 32\n"
+              "    - name: headtracker_dji_sbus_pitch_channel\n"
+              "      description: \"SBUS channel for DJI headtracker pitch/tilt (1-based, 0 = off)\"\n"
+              "      type: uint8_t\n"
+              "      default_value: 14\n"
+              "      field: dji_sbus_pitch_channel\n"
+              "      min: 0\n"
+              "      max: 16\n"
+              "    - name: headtracker_dji_sbus_yaw_channel\n"
+              "      description: \"SBUS channel for DJI headtracker yaw/pan (1-based, 0 = off)\"\n"
+              "      type: uint8_t\n"
+              "      default_value: 15\n"
+              "      field: dji_sbus_yaw_channel\n"
+              "      min: 0\n"
+              "      max: 16\n"
+              "    - name: headtracker_dji_sbus_roll_channel\n"
+              "      description: \"SBUS channel for DJI headtracker roll (1-based, 0 = off)\"\n"
+              "      type: uint8_t\n"
+              "      default_value: 16\n"
+              "      field: dji_sbus_roll_channel\n"
+              "      min: 0\n"
+              "      max: 16\n"
+              "    - name: headtracker_dji_sbus_fast\n"
+              "      description: \"DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000\"\n"
+              "      type: bool\n"
+              "      default_value: ON\n"
+              "      field: dji_sbus_fast\n"
+              "    - name: headtracker_dji_sbus_inverted\n"
+              "      description: \"DJI headtracker SBUS software invert. ON matches classic SBUS with serialrx_inverted = OFF\"\n"
+              "      type: bool\n"
+              "      default_value: ON\n"
+              "      field: dji_sbus_inverted\n"
+              "  - name: PG_GEOZONE_CONFIG\n"
+          )
+          if text.count(old_members) != 1:
+              raise SystemExit("members count %s" % text.count(old_members))
+          text = text.replace(old_members, new_members, 1)
+          if text.count("DJI_SBUS") != 1 or text.count("headtracker_dji_sbus_fast") != 1:
+              raise SystemExit("result check failed")
+          p.write_text(text)
+          print("patched")
+          PY
+      - name: Commit and drop this workflow
+        run: |
+          git config user.name "KyokushinPL"
+          git config user.email "kyokushin@bmw-sport.pl"
+          git add src/main/fc/settings.yaml
+          git rm -f .github/workflows/add-dji-sbus-settings.yml
+          git commit -m "Add DJI_SBUS headtracker CLI settings." -m "Work in progress, under development. Same pattern as feature/dji-rc-headtracker: enum value plus parameter group members."
+          git push origin HEAD:feature/dji-sbus-headtracker-experimental
