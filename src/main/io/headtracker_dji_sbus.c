@@ -18,8 +18,14 @@
 /*
  * DJI O4 / O4 Pro + Goggles 3 head tracker.
  *
- * The air-unit SBUS pin carries head tracking with no DJI controller bound.
- * It must be read on its own UART, beside the normal receiver (ELRS/CRSF).
+ * The air-unit SBUS pin carries head tracking on its own UART, beside the
+ * receiver. Axes are stored like the serial and MSP headtrackers, in
+ * -2048..2047, and the rest of INAV consumes them unchanged:
+ *   yaw   -> pan   (INPUT_HEADTRACKER_PAN)
+ *   pitch -> tilt  (INPUT_HEADTRACKER_TILT)
+ *   roll  -> roll  (INPUT_HEADTRACKER_ROLL)
+ * Servo mixer and GIMBAL HEADTRACKER both read those values. Travel is
+ * clamped, not wrapped: a head does not spin through the stop.
  *
  * CLI (port id is the same as `serial`: UART1 = 0, UART2 = 1, ...):
  *   serial 5 +30
@@ -89,17 +95,7 @@ static int16_t offsetTilt = 0;
 static int16_t offsetRoll = 0;
 static bool prevRecenter = false;
 
-// Same 4096-step circle as DJI_RC (-2048..2047). Recenter uses the same mode.
-static int16_t wrapHeadTracker(int32_t value)
-{
-    value -= HEADTRACKER_RANGE_MIN;
-    value %= 4096;
-    if (value < 0) {
-        value += 4096;
-    }
-    value += HEADTRACKER_RANGE_MIN;
-    return (int16_t)value;
-}
+// Linear head angle, same stops as the serial/MSP headtracker. Not a circle.
 
 static uint16_t sbusToUs(uint16_t sbusValue)
 {
@@ -137,7 +133,8 @@ static int16_t mapAxis(const sbusChannels_t *channels, uint8_t oneBased)
     }
 
     const uint16_t usec = sbusToUs(sbusChannelRaw(channels, oneBased));
-    return scaleRange(usec, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+    return constrain(scaleRange(usec, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX),
+                     HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
 }
 
 static bool endByteKnown(uint8_t endByte)
@@ -205,13 +202,15 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         parser.frameDone = false;
         lastFrameUs = now;
         lastFlags = channels.flags;
-        if ((lastFlags & (SBUS_FLAG_SIGNAL_LOSS | SBUS_FLAG_FAILSAFE_ACTIVE)) == 0) {
+        // Signal-loss only means "repeated frame". Goggles still carry the angle.
+        // Failsafe is the bit that must drop tracking.
+        if ((lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) == 0) {
             lastChannels = channels;
         }
     }
 
     const bool fresh = lastFrameUs != 0 && cmpTimeUs(now, lastFrameUs) <= DJI_SBUS_TIMEOUT_US;
-    const bool failed = (lastFlags & (SBUS_FLAG_SIGNAL_LOSS | SBUS_FLAG_FAILSAFE_ACTIVE)) != 0;
+    const bool failed = (lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) != 0;
 
     if (!fresh || failed) {
         dev->pan = 0;
@@ -232,9 +231,9 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         }
         prevRecenter = recenterNow;
 
-        dev->pan = wrapHeadTracker((int32_t)pan - offsetPan);
-        dev->tilt = wrapHeadTracker((int32_t)tilt - offsetTilt);
-        dev->roll = wrapHeadTracker((int32_t)roll - offsetRoll);
+        dev->pan = constrain((int32_t)pan - offsetPan, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+        dev->tilt = constrain((int32_t)tilt - offsetTilt, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+        dev->roll = constrain((int32_t)roll - offsetRoll, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
         frameFresh = true;
     }
 
