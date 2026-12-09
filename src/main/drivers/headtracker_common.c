@@ -40,7 +40,7 @@
 
 #include "drivers/headtracker_common.h"
 
-PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerConfig_t, headTrackerConfig, PG_HEADTRACKER_CONFIG, 1);
+PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerConfig_t, headTrackerConfig, PG_HEADTRACKER_CONFIG, 2);
 
 PG_RESET_TEMPLATE(headTrackerConfig_t, headTrackerConfig,
     .devType = SETTING_HEADTRACKER_TYPE_DEFAULT,
@@ -50,6 +50,11 @@ PG_RESET_TEMPLATE(headTrackerConfig_t, headTrackerConfig,
     .dji_rc_pitch_channel = SETTING_HEADTRACKER_DJI_RC_PITCH_CHANNEL_DEFAULT,
     .dji_rc_yaw_channel = SETTING_HEADTRACKER_DJI_RC_YAW_CHANNEL_DEFAULT,
     .dji_rc_roll_channel = SETTING_HEADTRACKER_DJI_RC_ROLL_CHANNEL_DEFAULT,
+    .dji_sbus_pitch_channel = SETTING_HEADTRACKER_DJI_SBUS_PITCH_CHANNEL_DEFAULT,
+    .dji_sbus_yaw_channel = SETTING_HEADTRACKER_DJI_SBUS_YAW_CHANNEL_DEFAULT,
+    .dji_sbus_roll_channel = SETTING_HEADTRACKER_DJI_SBUS_ROLL_CHANNEL_DEFAULT,
+    .dji_sbus_fast = SETTING_HEADTRACKER_DJI_SBUS_FAST_DEFAULT,
+    .dji_sbus_inverted = SETTING_HEADTRACKER_DJI_SBUS_INVERTED_DEFAULT,
 );
 
 static headTrackerDevice_t *commonHeadTrackerDevice = NULL;
