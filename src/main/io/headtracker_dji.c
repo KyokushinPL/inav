@@ -140,7 +140,8 @@ static bool djiSbusAgeOk(timeUs_t now)
 static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
 {
     const uint8_t failsafeFrames = sbusRx.failsafeFrames;
-    bool restart = failsafeFrames != sbusFailsafeFramesSeen;
+    const bool failsafeSince = failsafeFrames != sbusFailsafeFramesSeen;
+    bool restart = failsafeSince;
     sbusFailsafeFramesSeen = failsafeFrames;
     if (sbusRx.frameDone) {
         restart = restart || !sbusAlive || !djiSbusAgeOk(sbusRx.frameUs);
@@ -156,8 +157,9 @@ static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
         sbusRx.frameDone = false;
         sbusAlive = true;
     }
-    // Read the clock after the mailbox. Once stale, only a new frame revives the link.
-    sbusAlive = sbusAlive && djiSbusAgeOk(micros());
+    // Read the clock after the mailbox. Once stale, or after a failsafe frame (the mailbox
+    // may hold a frame from before it), only a newer frame revives the link.
+    sbusAlive = sbusAlive && !failsafeSince && djiSbusAgeOk(micros());
     return restart;
 }
 
