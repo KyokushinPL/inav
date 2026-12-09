@@ -29,10 +29,14 @@
  * of the circle (1000us and 2000us) is one step, then the output holds at
  * -2048 or 2047. The math is headTrackerRecenterApply() in headtracker_recenter.c.
  *
- * CLI. UART1 = 0. Port 255 keeps the serial function. A numbered port stays after
- * the Configurator rewrites serial masks:
+ * The UART is only used when the user assigns it, like any other serial
+ * function. Nothing is claimed at boot. Hardware UARTs only, RX only.
+ * Inverted SBUS needs a UART with an inverter (built in on F7/H7/AT32, a board
+ * inverter on F4); otherwise feed a non-inverted signal and set inverted OFF.
+ *
+ * CLI. UART1 = 0:
+ *   serial 0 DJI_SBUS
  *   set headtracker_type = DJI_SBUS
- *   set headtracker_dji_sbus_port = 0
  *   set headtracker_dji_sbus_pitch_channel = 14
  *   set headtracker_dji_sbus_yaw_channel = 15
  *   set headtracker_dji_sbus_roll_channel = 16
@@ -81,12 +85,14 @@ typedef struct djiSbusParser_s {
     timeUs_t lastByteUs;
     uint16_t gapUs;
     volatile bool frameDone;
+    timeUs_t frameUs;               // receive time of the frame in channels
     sbusChannels_t channels;
 } djiSbusParser_t;
 
 static djiSbusParser_t parser;
 static bool portOpen = false;
 static bool frameFresh = false;
+static bool haveFrame = false;
 static timeUs_t lastFrameUs = 0;
 static sbusChannels_t lastChannels;
 static uint8_t lastFlags = 0;
@@ -120,9 +126,14 @@ static uint16_t sbusChannelRaw(const sbusChannels_t *channels, uint8_t oneBased)
     }
 }
 
+static bool sbusAxisEnabled(uint8_t oneBased)
+{
+    return oneBased >= 1 && oneBased <= 16;
+}
+
 static int16_t mapAxis(const sbusChannels_t *channels, uint8_t oneBased)
 {
-    if (oneBased < 1 || oneBased > 16) {
+    if (!sbusAxisEnabled(oneBased)) {
         return 0;
     }
 
@@ -179,6 +190,7 @@ static void djiSbusDataReceive(uint16_t c, void *data)
 
             // Channel bytes start after the 0x0F sync. memcpy avoids an unaligned bitfield load.
             memcpy((void *)&sbus->channels, &sbus->buffer[1], sizeof(sbus->channels));
+            sbus->frameUs = now;
             sbus->frameDone = true;
             break;
 
@@ -187,40 +199,58 @@ static void djiSbusDataReceive(uint16_t c, void *data)
     }
 }
 
+static bool frameIsFresh(timeUs_t now)
+{
+    return haveFrame && cmpTimeUs(now, lastFrameUs) <= DJI_SBUS_TIMEOUT_US;
+}
+
 static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
 {
+    bool newSample = false;
+
     if (parser.frameDone) {
         sbusChannels_t channels;
         memcpy(&channels, (const void *)&parser.channels, sizeof(channels));
+        // Age counts from reception, so a frame left waiting is not made fresh again.
+        lastFrameUs = parser.frameUs;
+        haveFrame = true;
         parser.frameDone = false;
-        lastFrameUs = now;
         lastFlags = channels.flags;
         // Signal-loss only means "repeated frame". Goggles still carry the angle.
         // Failsafe is the bit that must drop tracking.
         if ((lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) == 0) {
             lastChannels = channels;
+            newSample = true;
         }
     }
 
-    const bool fresh = lastFrameUs != 0 && cmpTimeUs(now, lastFrameUs) <= DJI_SBUS_TIMEOUT_US;
     const bool failed = (lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) != 0;
 
-    if (!fresh || failed) {
+    if (!frameIsFresh(now) || failed) {
         dev->pan = 0;
         dev->tilt = 0;
         dev->roll = 0;
         frameFresh = false;
+        headTrackerRecenterHold();
     } else {
         const headTrackerConfig_t *cfg = headTrackerConfig();
-        int16_t pan = mapAxis(&lastChannels, cfg->dji_sbus_yaw_channel);
-        int16_t tilt = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel);
-        int16_t roll = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel);
+        int16_t value[HEADTRACKER_AXIS_COUNT] = {
+            [HEADTRACKER_AXIS_PAN]  = mapAxis(&lastChannels, cfg->dji_sbus_yaw_channel),
+            [HEADTRACKER_AXIS_TILT] = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel),
+            [HEADTRACKER_AXIS_ROLL] = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel),
+        };
+        const bool enabled[HEADTRACKER_AXIS_COUNT] = {
+            [HEADTRACKER_AXIS_PAN]  = sbusAxisEnabled(cfg->dji_sbus_yaw_channel),
+            [HEADTRACKER_AXIS_TILT] = sbusAxisEnabled(cfg->dji_sbus_pitch_channel),
+            [HEADTRACKER_AXIS_ROLL] = sbusAxisEnabled(cfg->dji_sbus_roll_channel),
+        };
 
-        headTrackerRecenterApply(&pan, &tilt, &roll);
+        // Only a newly received frame moves the output; a held frame does not.
+        headTrackerRecenterApply(value, enabled, newSample);
 
-        dev->pan = pan;
-        dev->tilt = tilt;
-        dev->roll = roll;
+        dev->pan = value[HEADTRACKER_AXIS_PAN];
+        dev->tilt = value[HEADTRACKER_AXIS_TILT];
+        dev->roll = value[HEADTRACKER_AXIS_ROLL];
         frameFresh = true;
     }
 
@@ -247,7 +277,8 @@ static bool headTrackerDjiSbusIsReady(const headTrackerDevice_t *dev)
 static bool headTrackerDjiSbusIsValid(const headTrackerDevice_t *dev)
 {
     UNUSED(dev);
-    return frameFresh && headTrackerConfig()->devType == HEADTRACKER_DJI_SBUS;
+    // Recheck the age here too: processing pauses while another type is selected.
+    return frameFresh && frameIsFresh(micros()) && headTrackerConfig()->devType == HEADTRACKER_DJI_SBUS;
 }
 
 static headTrackerVTable_t headTrackerDjiSbusVTable = {
@@ -275,35 +306,29 @@ void djiSbusPrepareSerialConfig(void)
 {
     serialConfig_t *cfg = serialConfigMutable();
 
-    // A shared mask is invalid and validateAndFixConfig would reset every port.
+    // A shared mask is invalid and validateAndFixConfig would reset every port,
+    // RX and GPS included. Drop only the DJI_SBUS bit from such a port.
+    // Nothing is ever added: a UART is used only when the user assigns it.
     for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
         uint32_t mask = cfg->portConfigs[i].functionMask;
         if ((mask & FUNCTION_HEADTRACKER_SBUS) && (mask & ~FUNCTION_HEADTRACKER_SBUS)) {
             cfg->portConfigs[i].functionMask = mask & ~FUNCTION_HEADTRACKER_SBUS;
         }
     }
+}
 
-    if (headTrackerConfig()->devType != HEADTRACKER_DJI_SBUS) {
-        for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
-            cfg->portConfigs[i].functionMask &= ~FUNCTION_HEADTRACKER_SBUS;
-        }
-        return;
+bool djiSbusIsPortSupported(serialPortIdentifier_e identifier)
+{
+    if (identifier < SERIAL_PORT_USART1 || identifier > SERIAL_PORT_USART8) {
+        return false;
     }
-
-    const uint8_t port = headTrackerConfig()->dji_sbus_port;
-    if (port == 255 || port > SERIAL_PORT_USART8) {
-        return;
+#if defined(RP2350)
+    // UART3/UART4 are PIO UARTs; their receiver does not handle 8E2 parity.
+    if (identifier == SERIAL_PORT_USART3 || identifier == SERIAL_PORT_USART4) {
+        return false;
     }
-
-    serialPortConfig_t *portConfig = serialFindPortConfiguration((serialPortIdentifier_e)port);
-    if (!portConfig) {
-        return;
-    }
-    // Only an empty UART. GPS, RX and the other functions stay where they are,
-    // and the bit is visible to PWM and I2C pin reservation.
-    if (portConfig->functionMask == 0 || portConfig->functionMask == FUNCTION_HEADTRACKER_SBUS) {
-        portConfig->functionMask = FUNCTION_HEADTRACKER_SBUS;
-    }
+#endif
+    return true;
 }
 
 void djiSbusHeadTrackerInit(void)
@@ -312,25 +337,11 @@ void djiSbusHeadTrackerInit(void)
         return;
     }
 
-    serialPortIdentifier_e identifier = SERIAL_PORT_NONE;
-    // 255 keeps the serial function. Any other value is the UART id (UART1 = 0)
-    // and does not depend on a function bit the Configurator may drop.
-    if (headTrackerConfig()->dji_sbus_port != 255) {
-        identifier = (serialPortIdentifier_e)headTrackerConfig()->dji_sbus_port;
-    } else {
-        const serialPortConfig_t *portConfig = findSerialPortConfig(FUNCTION_HEADTRACKER_SBUS);
-        if (portConfig) {
-            identifier = portConfig->identifier;
-        }
-    }
-    if (identifier < SERIAL_PORT_USART1 || identifier > SERIAL_PORT_USART8) {
+    const serialPortConfig_t *owned = findSerialPortConfig(FUNCTION_HEADTRACKER_SBUS);
+    if (!owned || owned->functionMask != FUNCTION_HEADTRACKER_SBUS || !djiSbusIsPortSupported(owned->identifier)) {
         return;
     }
-
-    const serialPortConfig_t *owned = serialFindPortConfiguration(identifier);
-    if (!owned || owned->functionMask != FUNCTION_HEADTRACKER_SBUS) {
-        return;
-    }
+    const serialPortIdentifier_e identifier = owned->identifier;
 
     memset(&parser, 0, sizeof(parser));
     parser.gapUs = headTrackerConfig()->dji_sbus_fast ? (5u * 12u * 4u) : (10u * 12u * 4u);
@@ -353,6 +364,7 @@ void djiSbusHeadTrackerInit(void)
 
     portOpen = true;
     frameFresh = false;
+    haveFrame = false;
     lastFrameUs = 0;
     lastFlags = 0;
     memset(&lastChannels, 0, sizeof(lastChannels));

@@ -2323,7 +2323,7 @@ DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000
 
 ### headtracker_dji_sbus_inverted
 
-DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF
+DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF. F4 boards need a hardware inverter on that UART; without one, use a non-inverted signal and OFF
 
 | Default | Min | Max |
 | --- | --- | --- |
@@ -2338,16 +2338,6 @@ SBUS channel for DJI headtracker pitch/tilt (1-based, 0 = off)
 | Default | Min | Max |
 | --- | --- | --- |
 | 14 | 0 | 16 |
-
----
-
-### headtracker_dji_sbus_port
-
-DJI SBUS headtracker UART. 255 uses the DJI_SBUS serial function. 0 = UART1, 1 = UART2, and so on. A set port survives a Configurator save that drops the function bit.
-
-| Default | Min | Max |
-| --- | --- | --- |
-| 255 | 0 | 255 |
 
 ---
 

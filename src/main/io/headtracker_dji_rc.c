@@ -38,7 +38,19 @@ static int16_t mapRcToHeadTracker(uint16_t rcValue) {
 
 static bool headTrackerRchSignalOk(void)
 {
-    return rxAreFlightChannelsValid() && !failsafeIsActive();
+    // rxIsReceivingSignal() drops at once on RX loss; the failsafe procedure
+    // only starts after its delay, and flight channels can still be held valid.
+    return rxIsReceivingSignal() && rxAreFlightChannelsValid() && !failsafeIsActive();
+}
+
+static bool rcChannelUsable(uint8_t oneBased)
+{
+    return oneBased > 0 && oneBased <= MAX_SUPPORTED_RC_CHANNEL_COUNT && oneBased <= rxRuntimeConfig.channelCount;
+}
+
+static int16_t readRcAxis(uint8_t oneBased)
+{
+    return rcChannelUsable(oneBased) ? mapRcToHeadTracker(rxGetChannelValue(oneBased - 1)) : 0;
 }
 
 static void headTrackerRchProcess(headTrackerDevice_t *dev, timeUs_t now) {
@@ -47,24 +59,28 @@ static void headTrackerRchProcess(headTrackerDevice_t *dev, timeUs_t now) {
         dev->pan = 0;
         dev->tilt = 0;
         dev->roll = 0;
+        headTrackerRecenterHold();
         return;
     }
 
     const headTrackerConfig_t *cfg = headTrackerConfig();
-    uint8_t pitchCh = cfg->dji_rc_pitch_channel;
-    uint8_t yawCh = cfg->dji_rc_yaw_channel;
-    uint8_t rollCh = cfg->dji_rc_roll_channel;
+    int16_t value[HEADTRACKER_AXIS_COUNT] = {
+        [HEADTRACKER_AXIS_PAN]  = readRcAxis(cfg->dji_rc_yaw_channel),
+        [HEADTRACKER_AXIS_TILT] = readRcAxis(cfg->dji_rc_pitch_channel),
+        [HEADTRACKER_AXIS_ROLL] = readRcAxis(cfg->dji_rc_roll_channel),
+    };
+    const bool enabled[HEADTRACKER_AXIS_COUNT] = {
+        [HEADTRACKER_AXIS_PAN]  = rcChannelUsable(cfg->dji_rc_yaw_channel),
+        [HEADTRACKER_AXIS_TILT] = rcChannelUsable(cfg->dji_rc_pitch_channel),
+        [HEADTRACKER_AXIS_ROLL] = rcChannelUsable(cfg->dji_rc_roll_channel),
+    };
 
-    int16_t pan = 0, tilt = 0, roll = 0;
-    if (yawCh > 0 && yawCh <= MAX_SUPPORTED_RC_CHANNEL_COUNT)
-        pan = mapRcToHeadTracker(rxGetChannelValue(yawCh - 1));
-    if (pitchCh > 0 && pitchCh <= MAX_SUPPORTED_RC_CHANNEL_COUNT)
-        tilt = mapRcToHeadTracker(rxGetChannelValue(pitchCh - 1));
-    if (rollCh > 0 && rollCh <= MAX_SUPPORTED_RC_CHANNEL_COUNT)
-        roll = mapRcToHeadTracker(rxGetChannelValue(rollCh - 1));
+    // RX holds its last value between frames; every task tick counts as a sample.
+    headTrackerRecenterApply(value, enabled, true);
 
-    headTrackerRecenterApply(&pan, &tilt, &roll);
-
+    const int16_t pan = value[HEADTRACKER_AXIS_PAN];
+    const int16_t tilt = value[HEADTRACKER_AXIS_TILT];
+    const int16_t roll = value[HEADTRACKER_AXIS_ROLL];
     dev->pan = pan;
     dev->tilt = tilt;
     dev->roll = roll;

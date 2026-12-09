@@ -132,6 +132,8 @@ uint8_t activeBoxIdCount = 0;
 #define RESET_BOX_ID_COUNT activeBoxIdCount = 0
 #define ADD_ACTIVE_BOX(box) activeBoxIds[activeBoxIdCount++] = box
 
+STATIC_ASSERT(sizeof(boxBitmask_t) * 8 >= MSP_BOX_MODE_FLAGS_WIRE_BITS, msp_box_mode_flags_wire_fits);
+
 const box_t *findBoxByActiveBoxId(uint8_t activeBoxId)
 {
     for (uint8_t boxIndex = 0; boxIndex < sizeof(boxes) / sizeof(box_t); boxIndex++) {
@@ -392,6 +394,11 @@ void initActiveBoxIds(void)
 #ifdef USE_HEADTRACKER
     if(headTrackerConfig()->devType != HEADTRACKER_NONE) {
         ADD_ACTIVE_BOX(BOXGIMBALHTRK);
+    }
+    // Only the DJI backends recenter. Keep the packed MSP mode list inside the
+    // 64 bits that maintenance-10.x clients read.
+    if ((headTrackerConfig()->devType == HEADTRACKER_DJI_RC || headTrackerConfig()->devType == HEADTRACKER_DJI_SBUS)
+        && activeBoxIdCount < MSP_BOX_MODE_FLAGS_WIRE_BITS) {
         ADD_ACTIVE_BOX(BOXHEADTRACKERRECENTER);
     }
 #endif
@@ -505,7 +512,7 @@ void packBoxModeFlags(boxBitmask_t * mspBoxModeFlags)
     if(IS_RC_MODE_ACTIVE(BOXGIMBALCENTER)) {
         CHECK_ACTIVE_BOX(IS_ENABLED(IS_RC_MODE_ACTIVE(BOXGIMBALCENTER)), BOXGIMBALCENTER);
 #ifdef USE_HEADTRACKER
-    } else if (headTrackerCommonIsReady(headTrackerCommonDevice()) && IS_RC_MODE_ACTIVE(BOXGIMBALHTRK)) {
+    } else if (headTrackerCommonIsReady(headTrackerCommonDevice()) && headTrackerCommonIsValid(headTrackerCommonDevice()) && IS_RC_MODE_ACTIVE(BOXGIMBALHTRK)) {
         CHECK_ACTIVE_BOX(IS_ENABLED(IS_RC_MODE_ACTIVE(BOXGIMBALHTRK)), BOXGIMBALHTRK);
 #endif
     } else {
@@ -517,6 +524,9 @@ void packBoxModeFlags(boxBitmask_t * mspBoxModeFlags)
     CHECK_ACTIVE_BOX(IS_ENABLED(IS_RC_MODE_ACTIVE(BOXAUTOSPEED)),    BOXAUTOSPEED);
 #ifdef USE_CMS
     CHECK_ACTIVE_BOX(IS_ENABLED(IS_RC_MODE_ACTIVE(BOXINFLIGHTMENU)), BOXINFLIGHTMENU);
+#endif
+#ifdef USE_HEADTRACKER
+    CHECK_ACTIVE_BOX(IS_ENABLED(IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER)), BOXHEADTRACKERRECENTER);
 #endif
 #ifdef USE_MOTOR_SRXL2
     /* Advertised in initActiveBoxIds() but never reported back, so the mode

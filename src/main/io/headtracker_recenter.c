@@ -11,74 +11,97 @@
 #include "io/headtracker_recenter.h"
 
 #define HEADTRACKER_CIRCLE 4096
+// Largest output change per received sample. 50 Hz task: full travel in about 0.3 s.
+#define HEADTRACKER_MAX_STEP 256
+// Keeps the unwrapped angle far from int32 overflow. Output is clamped anyway.
+#define HEADTRACKER_ANGLE_LIMIT (HEADTRACKER_CIRCLE * 16)
 
-// 1000us and 2000us are the same point on the goggles' circle. The scaled
-// sample therefore jumps between the two ends. Follow that jump as one step,
-// then keep the result inside -2048..2047. Both sides of the new zero get the
-// same travel, and the end holds instead of flipping to the other side.
+// The goggles' angle is a circle: 1000 us and 2000 us are the same point, so
+// the scaled sample jumps between the two ends. The measured angle follows that
+// jump as one step (shortest way round). On an ordinary RC channel the same rule
+// turns a full-range jump into a 1-count step, so the output holds at its end
+// instead of crossing the whole travel.
+//
+// The measured angle and the published output are kept apart:
+//  - angle:  unwrapped measurement, also the recenter reference
+//  - output: what servos and gimbal see. Starts at neutral and moves at most
+//            HEADTRACKER_MAX_STEP per new sample, never on a held sample.
 typedef struct headTrackerAxis_s {
-    int32_t position;
+    int32_t angle;
     int32_t zero;
-    int16_t previous;
+    int16_t previousRaw;
+    int16_t output;
     bool started;
 } headTrackerAxis_t;
 
-static int16_t trackAxis(headTrackerAxis_t *axis, int16_t raw, bool setZero)
+static headTrackerAxis_t axes[HEADTRACKER_AXIS_COUNT];
+static bool prevRecenter = false;
+
+static int16_t trackAxis(headTrackerAxis_t *axis, int16_t raw, bool enabled, bool newSample, bool setZero)
 {
-    // A pulse outside 1000..2000 us is not a new turn. Pull it to the end so
-    // the circle step stays one count and a surface cannot slam the other way.
+    if (!enabled) {
+        // A switched-off axis is exactly neutral and starts fresh when switched on again.
+        axis->started = false;
+        axis->output = 0;
+        return 0;
+    }
+
+    // A pulse outside 1000..2000 us is not a new turn.
     raw = constrain(raw, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
 
     if (!axis->started) {
-        axis->position = raw;
-        axis->previous = raw;
+        if (!newSample) {
+            return axis->output;
+        }
+        axis->angle = raw;
+        axis->previousRaw = raw;
         axis->zero = 0;
+        axis->output = 0;
         axis->started = true;
-    } else {
-        int32_t step = (int32_t)raw - axis->previous;
+    } else if (newSample) {
+        int32_t step = (int32_t)raw - axis->previousRaw;
         if (step > (HEADTRACKER_CIRCLE / 2)) {
             step -= HEADTRACKER_CIRCLE;
         } else if (step < -(HEADTRACKER_CIRCLE / 2)) {
             step += HEADTRACKER_CIRCLE;
         }
-        // 50 Hz task. One bad frame must not throw a surface across its travel.
-        if (step > 256) {
-            step = 256;
-        } else if (step < -256) {
-            step = -256;
-        }
-        axis->position += step;
-        {
-            int32_t accounted = (int32_t)axis->previous + step;
-            if (accounted > HEADTRACKER_RANGE_MAX) {
-                accounted -= HEADTRACKER_CIRCLE;
-            } else if (accounted < HEADTRACKER_RANGE_MIN) {
-                accounted += HEADTRACKER_CIRCLE;
-            }
-            axis->previous = (int16_t)accounted;
-        }
+        axis->angle = constrain(axis->angle + step, -HEADTRACKER_ANGLE_LIMIT, HEADTRACKER_ANGLE_LIMIT);
+        axis->previousRaw = raw;
     }
 
     if (setZero) {
-        axis->zero = axis->position;
+        // The measured angle, not the rate-limited output, so nothing drifts afterwards.
+        axis->zero = axis->angle;
     }
 
-    return (int16_t)constrain(axis->position - axis->zero, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+    if (newSample) {
+        const int32_t target = constrain(axis->angle - axis->zero, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+        const int32_t move = constrain(target - axis->output, -HEADTRACKER_MAX_STEP, HEADTRACKER_MAX_STEP);
+        axis->output = (int16_t)constrain(axis->output + move, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+    }
+
+    return axis->output;
 }
 
-void headTrackerRecenterApply(int16_t *pan, int16_t *tilt, int16_t *roll)
+void headTrackerRecenterApply(int16_t value[HEADTRACKER_AXIS_COUNT], const bool enabled[HEADTRACKER_AXIS_COUNT], bool newSample)
 {
-    static headTrackerAxis_t panAxis, tiltAxis, rollAxis;
-    static bool prevRecenter = false;
-
-    // Trigger recenter on ANY state change of the mode
+    // Any edge of the mode stores the current angle as the new zero.
     const bool recenterNow = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
     const bool setZero = recenterNow != prevRecenter;
     prevRecenter = recenterNow;
 
-    *pan = trackAxis(&panAxis, *pan, setZero);
-    *tilt = trackAxis(&tiltAxis, *tilt, setZero);
-    *roll = trackAxis(&rollAxis, *roll, setZero);
+    for (int i = 0; i < HEADTRACKER_AXIS_COUNT; i++) {
+        value[i] = trackAxis(&axes[i], value[i], enabled[i], newSample, setZero);
+    }
+}
+
+void headTrackerRecenterHold(void)
+{
+    // Tracking is paused and the backend publishes neutral. Keep the zero and
+    // the angle, and restart the output from neutral so nothing jumps on resume.
+    for (int i = 0; i < HEADTRACKER_AXIS_COUNT; i++) {
+        axes[i].output = 0;
+    }
 }
 
 #endif

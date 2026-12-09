@@ -55,7 +55,6 @@ PG_RESET_TEMPLATE(headTrackerConfig_t, headTrackerConfig,
     .dji_sbus_roll_channel = SETTING_HEADTRACKER_DJI_SBUS_ROLL_CHANNEL_DEFAULT,
     .dji_sbus_fast = SETTING_HEADTRACKER_DJI_SBUS_FAST_DEFAULT,
     .dji_sbus_inverted = SETTING_HEADTRACKER_DJI_SBUS_INVERTED_DEFAULT,
-    .dji_sbus_port = SETTING_HEADTRACKER_DJI_SBUS_PORT_DEFAULT,
 );
 
 static headTrackerDevice_t *commonHeadTrackerDevice = NULL;

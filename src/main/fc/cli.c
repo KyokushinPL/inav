@@ -71,7 +71,6 @@ bool cliMode = false;
 #include "drivers/time.h"
 #include "drivers/usb_msc.h"
 #include "drivers/vtx_common.h"
-#include "drivers/headtracker_common.h"
 #include "fc/fc_core.h"
 #include "fc/cli.h"
 #include "fc/config.h"
@@ -98,6 +97,7 @@ bool cliMode = false;
 #include "io/osd/custom_elements.h"
 #include "io/motor_srxl2.h"
 #include "io/serial.h"
+#include "io/headtracker_dji_sbus.h"
 
 #include "fc/fc_msp_box.h"
 
@@ -832,7 +832,6 @@ static bool cliSerialTokenIs(const char *token, const char *word)
 static void printSerial(uint8_t dumpMask, const serialConfig_t *serialConfig, const serialConfig_t *serialConfigDefault)
 {
     const char *format = "serial %d %d %ld %ld %ld %ld";
-    const char *namedFormat = "serial %d DJI_SBUS %ld %ld %ld %ld";
     for (uint32_t i = 0; i < SERIAL_PORT_COUNT; i++) {
         if (!serialIsPortAvailable(serialConfig->portConfigs[i].identifier)) {
             continue;
@@ -845,45 +844,23 @@ static void printSerial(uint8_t dumpMask, const serialConfig_t *serialConfig, co
                 && serialConfig->portConfigs[i].gps_baudrateIndex == serialConfigDefault->portConfigs[i].gps_baudrateIndex
                 && serialConfig->portConfigs[i].telemetry_baudrateIndex == serialConfigDefault->portConfigs[i].telemetry_baudrateIndex
                 && serialConfig->portConfigs[i].peripheral_baudrateIndex == serialConfigDefault->portConfigs[i].peripheral_baudrateIndex;
-            const bool defaultNamed = serialConfigDefault->portConfigs[i].functionMask == FUNCTION_HEADTRACKER_SBUS;
-            if (defaultNamed) {
-                cliDefaultPrintLinef(dumpMask, equalsDefault, namedFormat,
-                    serialConfigDefault->portConfigs[i].identifier,
-                    baudRates[serialConfigDefault->portConfigs[i].msp_baudrateIndex],
-                    baudRates[serialConfigDefault->portConfigs[i].gps_baudrateIndex],
-                    baudRates[serialConfigDefault->portConfigs[i].telemetry_baudrateIndex],
-                    baudRates[serialConfigDefault->portConfigs[i].peripheral_baudrateIndex]
-                );
-            } else {
-                cliDefaultPrintLinef(dumpMask, equalsDefault, format,
-                    serialConfigDefault->portConfigs[i].identifier,
-                    serialConfigDefault->portConfigs[i].functionMask,
-                    baudRates[serialConfigDefault->portConfigs[i].msp_baudrateIndex],
-                    baudRates[serialConfigDefault->portConfigs[i].gps_baudrateIndex],
-                    baudRates[serialConfigDefault->portConfigs[i].telemetry_baudrateIndex],
-                    baudRates[serialConfigDefault->portConfigs[i].peripheral_baudrateIndex]
-                );
-            }
-        }
-        const bool named = serialConfig->portConfigs[i].functionMask == FUNCTION_HEADTRACKER_SBUS;
-        if (named) {
-            cliDumpPrintLinef(dumpMask, equalsDefault, namedFormat,
-                serialConfig->portConfigs[i].identifier,
-                baudRates[serialConfig->portConfigs[i].msp_baudrateIndex],
-                baudRates[serialConfig->portConfigs[i].gps_baudrateIndex],
-                baudRates[serialConfig->portConfigs[i].telemetry_baudrateIndex],
-                baudRates[serialConfig->portConfigs[i].peripheral_baudrateIndex]
-            );
-        } else {
-            cliDumpPrintLinef(dumpMask, equalsDefault, format,
-                serialConfig->portConfigs[i].identifier,
-                serialConfig->portConfigs[i].functionMask,
-                baudRates[serialConfig->portConfigs[i].msp_baudrateIndex],
-                baudRates[serialConfig->portConfigs[i].gps_baudrateIndex],
-                baudRates[serialConfig->portConfigs[i].telemetry_baudrateIndex],
-                baudRates[serialConfig->portConfigs[i].peripheral_baudrateIndex]
+            cliDefaultPrintLinef(dumpMask, equalsDefault, format,
+                serialConfigDefault->portConfigs[i].identifier,
+                serialConfigDefault->portConfigs[i].functionMask,
+                baudRates[serialConfigDefault->portConfigs[i].msp_baudrateIndex],
+                baudRates[serialConfigDefault->portConfigs[i].gps_baudrateIndex],
+                baudRates[serialConfigDefault->portConfigs[i].telemetry_baudrateIndex],
+                baudRates[serialConfigDefault->portConfigs[i].peripheral_baudrateIndex]
             );
         }
+        cliDumpPrintLinef(dumpMask, equalsDefault, format,
+            serialConfig->portConfigs[i].identifier,
+            serialConfig->portConfigs[i].functionMask,
+            baudRates[serialConfig->portConfigs[i].msp_baudrateIndex],
+            baudRates[serialConfig->portConfigs[i].gps_baudrateIndex],
+            baudRates[serialConfig->portConfigs[i].telemetry_baudrateIndex],
+            baudRates[serialConfig->portConfigs[i].peripheral_baudrateIndex]
+            );
     }
 }
 
@@ -993,6 +970,13 @@ static void cliSerial(char *cmdline)
         return;
     }
 
+#if defined(USE_HEADTRACKER) && defined(USE_HEADTRACKER_DJI_SBUS)
+    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !djiSbusIsPortSupported(portConfig.identifier)) {
+        cliPrintErrorLinef("DJI_SBUS needs a hardware UART with 8E2 support");
+        return;
+    }
+#endif
+
     const uint32_t duplicatedFunctions = serialGetDuplicatedSinglePortFunctions(&portConfig);
     if (duplicatedFunctions) {
         cliPrintErrorLinef("Function %d is already assigned to another port", (int)duplicatedFunctions);
@@ -1000,16 +984,6 @@ static void cliSerial(char *cmdline)
     }
 
     memcpy(currentConfig, &portConfig, sizeof(portConfig));
-
-#if defined(USE_HEADTRACKER) && defined(USE_HEADTRACKER_DJI_SBUS)
-    // The Configurator drops bit 30 when it rewrites port masks. Remember the
-    // UART in a normal setting so the next boot can put the bit back.
-    if (portConfig.functionMask == FUNCTION_HEADTRACKER_SBUS) {
-        headTrackerConfigMutable()->dji_sbus_port = (uint8_t)portConfig.identifier;
-    } else if (headTrackerConfig()->dji_sbus_port == (uint8_t)portConfig.identifier) {
-        headTrackerConfigMutable()->dji_sbus_port = 255;
-    }
-#endif
 }
 
 #ifdef USE_SERIAL_PASSTHROUGH
