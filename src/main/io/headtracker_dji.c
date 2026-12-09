@@ -57,6 +57,7 @@ typedef struct {
     int16_t lastRaw;
     int16_t output;     // what the servos and the gimbal see
     bool started;
+    bool recentering;   // a recenter whose output has not had a new sample since
 } djiAxis_t;
 
 static djiAxis_t axes[3];                               // pan, tilt, roll
@@ -173,7 +174,7 @@ static bool djiLinkOk(void)
     return rxIsReceivingSignal() && rxAreFlightChannelsValid() && !failsafeIsActive();
 }
 
-static void djiTrackAxis(djiAxis_t *a, int16_t raw, bool setZero, int32_t maxStep)
+static void djiTrackAxis(djiAxis_t *a, int16_t raw, bool setZero, bool newSample)
 {
     if (a->started) {
         // 1000 and 2000 us are the same head angle: take the shortest way round.
@@ -195,6 +196,10 @@ static void djiTrackAxis(djiAxis_t *a, int16_t raw, bool setZero, int32_t maxSte
     if (setZero) {
         a->zero = a->angle;     // the measured angle, so nothing drifts afterwards
     }
+    // The output moves at most DJI_HT_MAX_STEP per new sample. A held sample moves it
+    // only to finish a recenter: the held angle is then the zero, so the target is 0.
+    a->recentering = (a->recentering || setZero) && !newSample;
+    const int32_t maxStep = newSample || a->recentering ? DJI_HT_MAX_STEP : 0;
     const int32_t target = constrain(a->angle - a->zero, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
     a->output += constrain(target - a->output, -maxStep, maxStep);
 }
@@ -216,8 +221,6 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
     const bool restart = sbus && djiSbusTakeFrame(channel, &newSample);
     djiValid = cfg->devType == djiType && !restart && djiLinkOk();
     sampleNeeded = !djiValid || (sampleNeeded && !newSample);
-    // The output moves at most DJI_HT_MAX_STEP per new sample, never on a held one.
-    const int32_t maxStep = newSample ? DJI_HT_MAX_STEP : 0;
 
     // Any edge of HEADTRACKER RECENTER stores the current angle as zero. An edge
     // while tracking is paused, even a quick tap, is kept and applied on resume,
@@ -232,14 +235,16 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
         if (channel[i] == 0 || channel[i] > channelCount) {
             axes[i].started = false;    // axis off: exactly neutral, starts fresh when on again
             axes[i].output = 0;
+            axes[i].recentering = false;
         } else if (!djiValid) {
             axes[i].output = 0;         // paused: keep angle and zero, restart the output from neutral
+            axes[i].recentering = false;
         } else {
             const int us = sbus ? sbusDecodeChannelValue(djiSbusChannel(sbusFrame, channel[i]), false) : rxGetChannelValue(channel[i] - 1);
             // A pulse outside 1000..2000 us is not a new turn.
             const int16_t raw = constrain(scaleRange(us, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX),
                                           HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
-            djiTrackAxis(&axes[i], raw, setZero, maxStep);
+            djiTrackAxis(&axes[i], raw, setZero, newSample);
         }
     }
 
