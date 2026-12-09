@@ -24,8 +24,9 @@
  *   yaw   -> pan   (INPUT_HEADTRACKER_PAN)
  *   pitch -> tilt  (INPUT_HEADTRACKER_TILT)
  *   roll  -> roll  (INPUT_HEADTRACKER_ROLL)
- * Servo mixer and GIMBAL HEADTRACKER both read those values. Travel is
- * clamped, not wrapped: a head does not spin through the stop.
+ * Servo mixer and GIMBAL HEADTRACKER both read those values. Recenter is the
+ * DJI_RC path: any edge of HEADTRACKER RECENTER stores the angle, then the
+ * difference wraps on the same -2048..2047 circle.
  *
  * CLI (port id is the same as `serial`: UART1 = 0, UART2 = 1, ...):
  *   serial 5 +30
@@ -95,7 +96,14 @@ static int16_t offsetTilt = 0;
 static int16_t offsetRoll = 0;
 static bool prevRecenter = false;
 
-// Linear head angle, same stops as the serial/MSP headtracker. Not a circle.
+// Copied from headtracker_dji_rc.c. Recenter must wrap, not clamp.
+static int16_t wrapHeadTracker(int32_t value) {
+    value -= HEADTRACKER_RANGE_MIN;
+    value %= 4096;
+    if (value < 0) value += 4096;
+    value += HEADTRACKER_RANGE_MIN;
+    return (int16_t)value;
+}
 
 static uint16_t sbusToUs(uint16_t sbusValue)
 {
@@ -133,8 +141,7 @@ static int16_t mapAxis(const sbusChannels_t *channels, uint8_t oneBased)
     }
 
     const uint16_t usec = sbusToUs(sbusChannelRaw(channels, oneBased));
-    return constrain(scaleRange(usec, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX),
-                     HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+    return scaleRange(usec, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
 }
 
 static bool endByteKnown(uint8_t endByte)
@@ -219,11 +226,12 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         frameFresh = false;
     } else {
         const headTrackerConfig_t *cfg = headTrackerConfig();
-        const int16_t pan = mapAxis(&lastChannels, cfg->dji_sbus_yaw_channel);
-        const int16_t tilt = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel);
-        const int16_t roll = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel);
-        const bool recenterNow = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
+        int16_t pan = mapAxis(&lastChannels, cfg->dji_sbus_yaw_channel);
+        int16_t tilt = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel);
+        int16_t roll = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel);
 
+        // Trigger recenter on ANY state change of the mode
+        const bool recenterNow = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
         if (recenterNow != prevRecenter) {
             offsetPan = pan;
             offsetTilt = tilt;
@@ -231,9 +239,13 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         }
         prevRecenter = recenterNow;
 
-        dev->pan = constrain((int32_t)pan - offsetPan, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
-        dev->tilt = constrain((int32_t)tilt - offsetTilt, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
-        dev->roll = constrain((int32_t)roll - offsetRoll, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+        pan = wrapHeadTracker((int32_t)pan - offsetPan);
+        tilt = wrapHeadTracker((int32_t)tilt - offsetTilt);
+        roll = wrapHeadTracker((int32_t)roll - offsetRoll);
+
+        dev->pan = pan;
+        dev->tilt = tilt;
+        dev->roll = roll;
         frameFresh = true;
     }
 
