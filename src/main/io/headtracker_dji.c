@@ -220,11 +220,12 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
     const int32_t maxStep = newSample ? DJI_HT_MAX_STEP : 0;
 
     // Any edge of HEADTRACKER RECENTER stores the current angle as zero. An edge
-    // while tracking is paused, even a quick tap, is kept and applied on resume.
+    // while tracking is paused, even a quick tap, is kept and applied on resume,
+    // but not one made while another headtracker_type is selected.
     const bool recenter = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
     const bool recenterEdge = recenterPending || recenter != prevRecenter;
     const bool setZero = djiValid && recenterEdge;
-    recenterPending = !djiValid && recenterEdge;
+    recenterPending = !djiValid && recenterEdge && cfg->devType == djiType;
     prevRecenter = recenter;
 
     for (int i = 0; i < 3; i++) {
