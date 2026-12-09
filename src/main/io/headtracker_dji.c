@@ -76,8 +76,10 @@ static struct {
     uint8_t frame[SBUS_FRAME_SIZE];
     timeUs_t frameUs;                   // receive time of frame
     volatile bool frameDone;
+    volatile uint8_t failsafeFrames;    // counts every failsafe frame, even one the full mailbox drops
 } sbusRx;
 static uint8_t sbusFrame[SBUS_FRAME_SIZE];  // last frame taken by the task
+static uint8_t sbusFailsafeFramesSeen;
 static timeUs_t sbusFrameUs;
 static bool sbusAlive;                      // a frame arrived and has not timed out since
 
@@ -103,10 +105,15 @@ static void djiSbusReceive(uint16_t c, void *data)
         sbusRx.state = DJI_SBUS_WAIT_GAP;
         // End bytes accepted by rx/sbus.c: 0x00, 0x08 and 0x04/0x14/0x24/0x34.
         const uint8_t end = sbusRx.buffer[SBUS_FRAME_SIZE - 1];
-        if ((end == 0x00 || end == 0x08 || (end & 0xCF) == 0x04) && !sbusRx.frameDone) {
-            memcpy(sbusRx.frame, sbusRx.buffer, SBUS_FRAME_SIZE);
-            sbusRx.frameUs = now;
-            sbusRx.frameDone = true;
+        if (end == 0x00 || end == 0x08 || (end & 0xCF) == 0x04) {
+            if (sbusRx.buffer[DJI_SBUS_FLAGS] & SBUS_FLAG_FAILSAFE_ACTIVE) {
+                sbusRx.failsafeFrames++;
+            }
+            if (!sbusRx.frameDone) {
+                memcpy(sbusRx.frame, sbusRx.buffer, SBUS_FRAME_SIZE);
+                sbusRx.frameUs = now;
+                sbusRx.frameDone = true;
+            }
         }
     }
 }
@@ -128,13 +135,15 @@ static bool djiSbusAgeOk(timeUs_t now)
 
 // Takes a new frame from the ISR. Sets newSample when it carries new angles: a frame
 // flagged signal loss repeats old data and counts only if a tracked angle changed.
-// Returns true when it ends a gap longer than the timeout, so the output restarts
-// from neutral even if the task missed the gap.
+// Returns true when it ends a gap longer than the timeout, or a failsafe frame came
+// since the last call, so the output restarts from neutral even if the task missed it.
 static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
 {
-    bool restart = false;
+    const uint8_t failsafeFrames = sbusRx.failsafeFrames;
+    bool restart = failsafeFrames != sbusFailsafeFramesSeen;
+    sbusFailsafeFramesSeen = failsafeFrames;
     if (sbusRx.frameDone) {
-        restart = !sbusAlive || !djiSbusAgeOk(sbusRx.frameUs);
+        restart = restart || !sbusAlive || !djiSbusAgeOk(sbusRx.frameUs);
         *newSample = sampleNeeded || !(sbusRx.frame[DJI_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
             if (channel[i] >= 1 && channel[i] <= 16
