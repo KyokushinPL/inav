@@ -54,6 +54,7 @@
 #include "io/headtracker_dji_sbus.h"
 #include "io/serial.h"
 
+#include "fc/rc_modes.h"
 #include "rx/rx.h"
 #include "rx/sbus_channels.h"
 
@@ -83,6 +84,22 @@ static bool frameFresh = false;
 static timeUs_t lastFrameUs = 0;
 static sbusChannels_t lastChannels;
 static uint8_t lastFlags = 0;
+static int16_t offsetPan = 0;
+static int16_t offsetTilt = 0;
+static int16_t offsetRoll = 0;
+static bool prevRecenter = false;
+
+// Same 4096-step circle as DJI_RC (-2048..2047). Recenter uses the same mode.
+static int16_t wrapHeadTracker(int32_t value)
+{
+    value -= HEADTRACKER_RANGE_MIN;
+    value %= 4096;
+    if (value < 0) {
+        value += 4096;
+    }
+    value += HEADTRACKER_RANGE_MIN;
+    return (int16_t)value;
+}
 
 static uint16_t sbusToUs(uint16_t sbusValue)
 {
@@ -203,9 +220,21 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         frameFresh = false;
     } else {
         const headTrackerConfig_t *cfg = headTrackerConfig();
-        dev->pan = mapAxis(&lastChannels, cfg->dji_sbus_yaw_channel);
-        dev->tilt = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel);
-        dev->roll = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel);
+        const int16_t pan = mapAxis(&lastChannels, cfg->dji_sbus_yaw_channel);
+        const int16_t tilt = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel);
+        const int16_t roll = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel);
+        const bool recenterNow = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
+
+        if (recenterNow != prevRecenter) {
+            offsetPan = pan;
+            offsetTilt = tilt;
+            offsetRoll = roll;
+        }
+        prevRecenter = recenterNow;
+
+        dev->pan = wrapHeadTracker((int32_t)pan - offsetPan);
+        dev->tilt = wrapHeadTracker((int32_t)tilt - offsetTilt);
+        dev->roll = wrapHeadTracker((int32_t)roll - offsetRoll);
         frameFresh = true;
     }
 
@@ -290,6 +319,11 @@ void djiSbusHeadTrackerInit(void)
     frameFresh = false;
     lastFrameUs = 0;
     lastFlags = 0;
+    memset(&lastChannels, 0, sizeof(lastChannels));
+    offsetPan = 0;
+    offsetTilt = 0;
+    offsetRoll = 0;
+    prevRecenter = false;
     headTrackerCommonSetDevice(&headTrackerDjiSbusDevice);
 }
 
