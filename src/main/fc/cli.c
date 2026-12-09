@@ -883,7 +883,17 @@ static void cliSerial(char *cmdline)
 
     ptr = nextArg(ptr);
     if (ptr) {
-        switch (*ptr) {
+        // DJI_SBUS names function bit 30, alone or after + or -.
+        const char *name = ptr + (*ptr == '+' || *ptr == '-');
+        if (sl_strncasecmp(name, "DJI_SBUS", 8) == 0 && (name[8] == '\0' || name[8] == ' ')) {
+            if (*ptr == '+') {
+                portConfig.functionMask |= FUNCTION_HEADTRACKER_SBUS;
+            } else if (*ptr == '-') {
+                portConfig.functionMask &= ~FUNCTION_HEADTRACKER_SBUS;
+            } else {
+                portConfig.functionMask = FUNCTION_HEADTRACKER_SBUS;
+            }
+        } else switch (*ptr) {
             case '+':
                 // Add function
                 ptr++;
@@ -947,7 +957,7 @@ static void cliSerial(char *cmdline)
 
 #ifdef USE_HEADTRACKER
     if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !djiSbusIsPortUsable(&portConfig)) {
-        cliPrintErrorLinef("Function 30 (DJI SBUS) needs its own hardware UART with 8E2");
+        cliPrintErrorLinef("DJI_SBUS needs its own hardware UART with 8E2");
         return;
     }
 #endif

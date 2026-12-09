@@ -19,7 +19,7 @@
  * DJI Goggles 3 / O4 head tracking. Two headtracker_type values:
  *   DJI_RC   reads three receiver channels (DJI RC FPV3, ELRS or any receiver).
  *   DJI_SBUS reads the O4 air unit's SBUS output on a hardware UART that the user
- *            assigns to serial function 30, e.g. "serial 1 1073741824". RX only.
+ *            assigns with "serial N DJI_SBUS" (function bit 30). RX only.
  *            Inverted SBUS needs a UART that can invert RX: built in on F7/H7,
  *            on F4/AT32 only with a board inverter on that UART.
  * Yaw, pitch and roll become pan, tilt and roll in -2048..2047, read by the servo
