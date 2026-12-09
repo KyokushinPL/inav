@@ -29,18 +29,16 @@
  * of the circle (1000us and 2000us) is one step, then the output holds at
  * -2048 or 2047. The math is headTrackerRecenterApply() in headtracker_recenter.c.
  *
- * CLI (port id is the same as `serial`: UART1 = 0, UART2 = 1, ...):
- *   serial 5 +30
+ * CLI. UART1 = 0. Port 255 keeps the serial function. A numbered port stays after
+ * the Configurator rewrites serial masks:
  *   set headtracker_type = DJI_SBUS
+ *   set headtracker_dji_sbus_port = 0
  *   set headtracker_dji_sbus_pitch_channel = 14
  *   set headtracker_dji_sbus_yaw_channel = 15
  *   set headtracker_dji_sbus_roll_channel = 16
  *   set headtracker_dji_sbus_fast = ON
  *   set headtracker_dji_sbus_inverted = ON
  *   save
- *
- * +30 is FUNCTION_HEADTRACKER_SBUS. Bit 28 is reserved for the MassZero
- * camera and bit 29 is ESC_SRXL2, so this is not a free-form UART number.
  */
 
 #include <stdbool.h>
@@ -279,8 +277,18 @@ void djiSbusHeadTrackerInit(void)
         return;
     }
 
-    const serialPortConfig_t *portConfig = findSerialPortConfig(FUNCTION_HEADTRACKER_SBUS);
-    if (!portConfig || portConfig->identifier > SERIAL_PORT_USART8) {
+    serialPortIdentifier_e identifier = SERIAL_PORT_NONE;
+    // 255 keeps the serial function. Any other value is the UART id (UART1 = 0)
+    // and does not depend on a function bit the Configurator may drop.
+    if (headTrackerConfig()->dji_sbus_port != 255) {
+        identifier = (serialPortIdentifier_e)headTrackerConfig()->dji_sbus_port;
+    } else {
+        const serialPortConfig_t *portConfig = findSerialPortConfig(FUNCTION_HEADTRACKER_SBUS);
+        if (portConfig) {
+            identifier = portConfig->identifier;
+        }
+    }
+    if (identifier < SERIAL_PORT_USART1 || identifier > SERIAL_PORT_USART8) {
         return;
     }
 
@@ -291,7 +299,7 @@ void djiSbusHeadTrackerInit(void)
         (headTrackerConfig()->dji_sbus_inverted ? SERIAL_INVERTED : 0);
     const uint32_t baud = headTrackerConfig()->dji_sbus_fast ? SBUS_BAUDRATE_FAST : SBUS_BAUDRATE;
 
-    serialPort_t *port = openSerialPort(portConfig->identifier,
+    serialPort_t *port = openSerialPort(identifier,
         FUNCTION_HEADTRACKER_SBUS,
         djiSbusDataReceive,
         &parser,

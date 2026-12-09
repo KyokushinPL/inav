@@ -2281,6 +2281,96 @@ This setting limits yaw rotation rate that HEADING_HOLD controller can request f
 
 ---
 
+### headtracker_dji_rc_pitch_channel
+
+RC channel for headtracker pitch/tilt (1-based)
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 14 | 0 | 32 |
+
+---
+
+### headtracker_dji_rc_roll_channel
+
+RC channel for headtracker roll (1-based)
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 16 | 0 | 32 |
+
+---
+
+### headtracker_dji_rc_yaw_channel
+
+RC channel for headtracker yaw/pan (1-based)
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 15 | 0 | 32 |
+
+---
+
+### headtracker_dji_sbus_fast
+
+DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000
+
+| Default | Min | Max |
+| --- | --- | --- |
+| ON | OFF | ON |
+
+---
+
+### headtracker_dji_sbus_inverted
+
+DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF
+
+| Default | Min | Max |
+| --- | --- | --- |
+| ON | OFF | ON |
+
+---
+
+### headtracker_dji_sbus_pitch_channel
+
+SBUS channel for DJI headtracker pitch/tilt (1-based, 0 = off)
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 14 | 0 | 16 |
+
+---
+
+### headtracker_dji_sbus_port
+
+DJI SBUS headtracker UART. 255 uses the DJI_SBUS serial function. 0 = UART1, 1 = UART2, and so on. A set port survives a Configurator save that drops the function bit.
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 255 | 0 | 255 |
+
+---
+
+### headtracker_dji_sbus_roll_channel
+
+SBUS channel for DJI headtracker roll (1-based, 0 = off)
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 16 | 0 | 16 |
+
+---
+
+### headtracker_dji_sbus_yaw_channel
+
+SBUS channel for DJI headtracker yaw/pan (1-based, 0 = off)
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 15 | 0 | 16 |
+
+---
+
 ### headtracker_pan_ratio
 
 Head pan movement vs camera movement ratio
@@ -2320,6 +2410,8 @@ Type of headtrackr dervice
 | NONE | Default |
 | SERIAL |  |
 | MSP |  |
+| DJI_RC |  |
+| DJI_SBUS |  |
 
 ---
 

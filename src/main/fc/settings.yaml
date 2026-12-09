@@ -4852,10 +4852,17 @@ groups:
       default_value: ON
       field: dji_sbus_fast
     - name: headtracker_dji_sbus_inverted
-      description: "DJI headtracker SBUS software invert. ON matches classic SBUS with serialrx_inverted = OFF"
+      description: "DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF"
       type: bool
       default_value: ON
       field: dji_sbus_inverted
+    - name: headtracker_dji_sbus_port
+      description: "DJI SBUS headtracker UART. 255 uses the DJI_SBUS serial function. 0 = UART1, 1 = UART2, and so on. A set port survives a Configurator save that drops the function bit."
+      type: uint8_t
+      default_value: 255
+      field: dji_sbus_port
+      min: 0
+      max: 255
   - name: PG_GEOZONE_CONFIG
     type: geozone_config_t
     headers: ["navigation/navigation.h"]

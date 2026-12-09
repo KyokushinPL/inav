@@ -87,7 +87,8 @@ typedef struct headTrackerConfig_s {
     uint8_t dji_sbus_yaw_channel;
     uint8_t dji_sbus_roll_channel;
     bool dji_sbus_fast;             // ON = 200000 (Goggles 3 "SBUS baud fast")
-    bool dji_sbus_inverted;         // ON = software invert, standard inverted SBUS
+    bool dji_sbus_inverted;         // ON = hardware invert, standard inverted SBUS
+    uint8_t dji_sbus_port;          // 255 = serial function, otherwise SERIAL_PORT_USARTn (UART1 = 0)
 } headTrackerConfig_t;
 
 #ifdef USE_HEADTRACKER
