@@ -213,7 +213,7 @@ tables:
     values: ["OFF", "STATIC", "DYNAMIC", "ADAPTIVE"]
     enum: gyroFilterType_e
   - name: headtracker_dev_type
-    values: ["NONE", "SERIAL", "MSP", "DJI_RC"]
+    values: ["NONE", "SERIAL", "MSP", "DJI_RC", "DJI_SBUS"]
     enum: headTrackerDevType_e
   - name: mavlink_radio_type
     values: ["GENERIC", "ELRS", "SIK", "MLRS"]
@@ -4825,6 +4825,37 @@ groups:
       field: dji_rc_roll_channel
       min: 0
       max: 32
+    - name: headtracker_dji_sbus_pitch_channel
+      description: "SBUS channel for DJI headtracker pitch/tilt (1-based, 0 = off)"
+      type: uint8_t
+      default_value: 14
+      field: dji_sbus_pitch_channel
+      min: 0
+      max: 16
+    - name: headtracker_dji_sbus_yaw_channel
+      description: "SBUS channel for DJI headtracker yaw/pan (1-based, 0 = off)"
+      type: uint8_t
+      default_value: 15
+      field: dji_sbus_yaw_channel
+      min: 0
+      max: 16
+    - name: headtracker_dji_sbus_roll_channel
+      description: "SBUS channel for DJI headtracker roll (1-based, 0 = off)"
+      type: uint8_t
+      default_value: 16
+      field: dji_sbus_roll_channel
+      min: 0
+      max: 16
+    - name: headtracker_dji_sbus_fast
+      description: "DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000"
+      type: bool
+      default_value: ON
+      field: dji_sbus_fast
+    - name: headtracker_dji_sbus_inverted
+      description: "DJI headtracker SBUS software invert. ON matches classic SBUS with serialrx_inverted = OFF"
+      type: bool
+      default_value: ON
+      field: dji_sbus_inverted
   - name: PG_GEOZONE_CONFIG
     type: geozone_config_t
     headers: ["navigation/navigation.h"]
