@@ -25,6 +25,10 @@ typedef struct headTrackerAxis_s {
 
 static int16_t trackAxis(headTrackerAxis_t *axis, int16_t raw, bool setZero)
 {
+    // A pulse outside 1000..2000 us is not a new turn. Pull it to the end so
+    // the circle step stays one count and a surface cannot slam the other way.
+    raw = constrain(raw, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+
     if (!axis->started) {
         axis->position = raw;
         axis->previous = raw;
@@ -37,8 +41,22 @@ static int16_t trackAxis(headTrackerAxis_t *axis, int16_t raw, bool setZero)
         } else if (step < -(HEADTRACKER_CIRCLE / 2)) {
             step += HEADTRACKER_CIRCLE;
         }
+        // 50 Hz task. One bad frame must not throw a surface across its travel.
+        if (step > 256) {
+            step = 256;
+        } else if (step < -256) {
+            step = -256;
+        }
         axis->position += step;
-        axis->previous = raw;
+        {
+            int32_t accounted = (int32_t)axis->previous + step;
+            if (accounted > HEADTRACKER_RANGE_MAX) {
+                accounted -= HEADTRACKER_CIRCLE;
+            } else if (accounted < HEADTRACKER_RANGE_MIN) {
+                accounted += HEADTRACKER_CIRCLE;
+            }
+            axis->previous = (int16_t)accounted;
+        }
     }
 
     if (setZero) {

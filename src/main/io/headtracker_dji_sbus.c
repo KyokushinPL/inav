@@ -247,7 +247,7 @@ static bool headTrackerDjiSbusIsReady(const headTrackerDevice_t *dev)
 static bool headTrackerDjiSbusIsValid(const headTrackerDevice_t *dev)
 {
     UNUSED(dev);
-    return frameFresh;
+    return frameFresh && headTrackerConfig()->devType == HEADTRACKER_DJI_SBUS;
 }
 
 static headTrackerVTable_t headTrackerDjiSbusVTable = {

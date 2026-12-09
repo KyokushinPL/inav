@@ -12,6 +12,7 @@
 #include "io/headtracker_dji_rc.h"
 #include "io/headtracker_recenter.h"
 #include "rx/rx.h"
+#include "flight/failsafe.h"
 
 static bool isReady = false;
 
@@ -35,8 +36,20 @@ static int16_t mapRcToHeadTracker(uint16_t rcValue) {
     return scaleRange(rcValue, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
 }
 
+static bool headTrackerRchSignalOk(void)
+{
+    return rxAreFlightChannelsValid() && !failsafeIsActive();
+}
+
 static void headTrackerRchProcess(headTrackerDevice_t *dev, timeUs_t now) {
     UNUSED(now);
+    if (headTrackerConfig()->devType != HEADTRACKER_DJI_RC || !headTrackerRchSignalOk()) {
+        dev->pan = 0;
+        dev->tilt = 0;
+        dev->roll = 0;
+        return;
+    }
+
     const headTrackerConfig_t *cfg = headTrackerConfig();
     uint8_t pitchCh = cfg->dji_rc_pitch_channel;
     uint8_t yawCh = cfg->dji_rc_yaw_channel;
@@ -71,7 +84,9 @@ bool headTrackerRchIsReady(const headTrackerDevice_t *dev) {
 
 static bool headTrackerRchIsValid(const headTrackerDevice_t *dev) {
     UNUSED(dev);
-    return true;
+    return isReady
+        && headTrackerConfig()->devType == HEADTRACKER_DJI_RC
+        && headTrackerRchSignalOk();
 }
 
 void djiRcHeadTrackerInit(void) {
