@@ -47,8 +47,7 @@
 
 #define DJI_HT_CIRCLE       4096                    // one turn of the goggles' angle
 #define DJI_HT_ANGLE_LIMIT  (DJI_HT_CIRCLE * 16)    // keeps the unwrapped angle far from overflow
-#define DJI_HT_MAX_STEP     256                     // output change per 20 ms: full travel in about 0.3 s
-#define DJI_HT_STEP_US      20000
+#define DJI_HT_MAX_STEP     256                     // output change per new sample: full travel in about 0.3 s
 #define DJI_SBUS_TIMEOUT_US 100000
 #define DJI_SBUS_FLAGS      (SBUS_FRAME_SIZE - 2)   // flags byte, after the 22 channel bytes
 
@@ -64,7 +63,7 @@ static djiAxis_t axes[3];                               // pan, tilt, roll
 static headTrackerDevType_e djiType = HEADTRACKER_NONE; // set once the backend works
 static bool djiValid;
 static bool prevRecenter;
-static timeUs_t lastProcessUs;
+static bool sampleNeeded = true;                        // after a pause the first goggles frame always counts
 
 // SBUS receiver. The ISR fills frame and sets frameDone; the task copies it and clears frameDone.
 typedef enum { DJI_SBUS_SYNC, DJI_SBUS_PAYLOAD, DJI_SBUS_WAIT_GAP } djiSbusState_e;
@@ -113,10 +112,10 @@ static void djiSbusReceive(uint16_t c, void *data)
 }
 
 // SBUS channel 1..16: 11 bits each, little-endian, packed after the sync byte.
-static uint16_t djiSbusChannel(uint8_t channel)
+static uint16_t djiSbusChannel(const uint8_t *frame, uint8_t channel)
 {
     const unsigned bit = (channel - 1) * 11;
-    const uint8_t *p = &sbusFrame[1 + bit / 8];
+    const uint8_t *p = &frame[1 + bit / 8];
     return ((p[0] | p[1] << 8 | p[2] << 16) >> (bit % 8)) & 0x7FF;
 }
 
@@ -127,13 +126,22 @@ static bool djiSbusAgeOk(timeUs_t now)
     return age >= 0 && age <= DJI_SBUS_TIMEOUT_US;
 }
 
-// Takes a new frame from the ISR. Returns true when it ends a gap longer than the
-// timeout, so the output restarts from neutral even if the task missed the gap.
-static bool djiSbusTakeFrame(void)
+// Takes a new frame from the ISR. Sets newSample when it carries new angles: a frame
+// flagged signal loss repeats old data and counts only if a tracked angle changed.
+// Returns true when it ends a gap longer than the timeout, so the output restarts
+// from neutral even if the task missed the gap.
+static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
 {
     bool restart = false;
     if (sbusRx.frameDone) {
         restart = !sbusAlive || !djiSbusAgeOk(sbusRx.frameUs);
+        *newSample = sampleNeeded || !(sbusRx.frame[DJI_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
+        for (int i = 0; i < 3; i++) {
+            if (channel[i] >= 1 && channel[i] <= 16
+                && djiSbusChannel(sbusRx.frame, channel[i]) != djiSbusChannel(sbusFrame, channel[i])) {
+                *newSample = true;
+            }
+        }
         memcpy(sbusFrame, sbusRx.frame, SBUS_FRAME_SIZE);
         sbusFrameUs = sbusRx.frameUs;
         sbusRx.frameDone = false;
@@ -181,15 +189,23 @@ static void djiTrackAxis(djiAxis_t *a, int16_t raw, bool setZero, int32_t maxSte
 
 static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
 {
+    UNUSED(now);
     const headTrackerConfig_t *cfg = headTrackerConfig();
     const bool sbus = djiType == HEADTRACKER_DJI_SBUS;
-    const bool restart = sbus && djiSbusTakeFrame();
-    djiValid = cfg->devType == djiType && !restart && djiLinkOk();
+    const uint8_t channel[3] = {
+        sbus ? cfg->dji_sbus_yaw_channel : cfg->dji_rc_yaw_channel,
+        sbus ? cfg->dji_sbus_pitch_channel : cfg->dji_rc_pitch_channel,
+        sbus ? cfg->dji_sbus_roll_channel : cfg->dji_rc_roll_channel,
+    };
+    const uint8_t channelCount = sbus ? 16 : MIN(rxRuntimeConfig.channelCount, MAX_SUPPORTED_RC_CHANNEL_COUNT);
 
-    // The step limit is a rate in time, not per reading, so how often a reading
-    // is repeated does not change how fast or how far the output moves.
-    const int32_t maxStep = DJI_HT_MAX_STEP * constrain(cmpTimeUs(now, lastProcessUs), 0, DJI_HT_STEP_US) / DJI_HT_STEP_US;
-    lastProcessUs = now;
+    // DJI_RC: the receiver holds its last value between frames; every task tick is a sample.
+    bool newSample = !sbus;
+    const bool restart = sbus && djiSbusTakeFrame(channel, &newSample);
+    djiValid = cfg->devType == djiType && !restart && djiLinkOk();
+    sampleNeeded = !djiValid || (sampleNeeded && !newSample);
+    // The output moves at most DJI_HT_MAX_STEP per new sample, never on a held one.
+    const int32_t maxStep = newSample ? DJI_HT_MAX_STEP : 0;
 
     // Any edge of HEADTRACKER RECENTER stores the current angle as zero. An edge
     // while tracking is paused applies on resume.
@@ -199,12 +215,6 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
         prevRecenter = recenter;
     }
 
-    const uint8_t channel[3] = {
-        sbus ? cfg->dji_sbus_yaw_channel : cfg->dji_rc_yaw_channel,
-        sbus ? cfg->dji_sbus_pitch_channel : cfg->dji_rc_pitch_channel,
-        sbus ? cfg->dji_sbus_roll_channel : cfg->dji_rc_roll_channel,
-    };
-    const uint8_t channelCount = sbus ? 16 : MIN(rxRuntimeConfig.channelCount, MAX_SUPPORTED_RC_CHANNEL_COUNT);
     for (int i = 0; i < 3; i++) {
         if (channel[i] == 0 || channel[i] > channelCount) {
             axes[i].started = false;    // axis off: exactly neutral, starts fresh when on again
@@ -212,7 +222,7 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
         } else if (!djiValid) {
             axes[i].output = 0;         // paused: keep angle and zero, restart the output from neutral
         } else {
-            const int us = sbus ? sbusDecodeChannelValue(djiSbusChannel(channel[i]), false) : rxGetChannelValue(channel[i] - 1);
+            const int us = sbus ? sbusDecodeChannelValue(djiSbusChannel(sbusFrame, channel[i]), false) : rxGetChannelValue(channel[i] - 1);
             // A pulse outside 1000..2000 us is not a new turn.
             const int16_t raw = constrain(scaleRange(us, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX),
                                           HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
