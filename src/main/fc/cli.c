@@ -821,9 +821,17 @@ static void cliAux(char *cmdline)
     }
 }
 
+static bool cliSerialTokenIs(const char *token, const char *word)
+{
+    const int length = (int)strlen(word);
+    return sl_strncasecmp(token, word, length) == 0
+        && (token[length] == '\0' || isspace((unsigned char)token[length]));
+}
+
 static void printSerial(uint8_t dumpMask, const serialConfig_t *serialConfig, const serialConfig_t *serialConfigDefault)
 {
     const char *format = "serial %d %d %ld %ld %ld %ld";
+    const char *namedFormat = "serial %d DJI_SBUS %ld %ld %ld %ld";
     for (uint32_t i = 0; i < SERIAL_PORT_COUNT; i++) {
         if (!serialIsPortAvailable(serialConfig->portConfigs[i].identifier)) {
             continue;
@@ -836,23 +844,45 @@ static void printSerial(uint8_t dumpMask, const serialConfig_t *serialConfig, co
                 && serialConfig->portConfigs[i].gps_baudrateIndex == serialConfigDefault->portConfigs[i].gps_baudrateIndex
                 && serialConfig->portConfigs[i].telemetry_baudrateIndex == serialConfigDefault->portConfigs[i].telemetry_baudrateIndex
                 && serialConfig->portConfigs[i].peripheral_baudrateIndex == serialConfigDefault->portConfigs[i].peripheral_baudrateIndex;
-            cliDefaultPrintLinef(dumpMask, equalsDefault, format,
-                serialConfigDefault->portConfigs[i].identifier,
-                serialConfigDefault->portConfigs[i].functionMask,
-                baudRates[serialConfigDefault->portConfigs[i].msp_baudrateIndex],
-                baudRates[serialConfigDefault->portConfigs[i].gps_baudrateIndex],
-                baudRates[serialConfigDefault->portConfigs[i].telemetry_baudrateIndex],
-                baudRates[serialConfigDefault->portConfigs[i].peripheral_baudrateIndex]
+            const bool defaultNamed = serialConfigDefault->portConfigs[i].functionMask == FUNCTION_HEADTRACKER_SBUS;
+            if (defaultNamed) {
+                cliDefaultPrintLinef(dumpMask, equalsDefault, namedFormat,
+                    serialConfigDefault->portConfigs[i].identifier,
+                    baudRates[serialConfigDefault->portConfigs[i].msp_baudrateIndex],
+                    baudRates[serialConfigDefault->portConfigs[i].gps_baudrateIndex],
+                    baudRates[serialConfigDefault->portConfigs[i].telemetry_baudrateIndex],
+                    baudRates[serialConfigDefault->portConfigs[i].peripheral_baudrateIndex]
+                );
+            } else {
+                cliDefaultPrintLinef(dumpMask, equalsDefault, format,
+                    serialConfigDefault->portConfigs[i].identifier,
+                    serialConfigDefault->portConfigs[i].functionMask,
+                    baudRates[serialConfigDefault->portConfigs[i].msp_baudrateIndex],
+                    baudRates[serialConfigDefault->portConfigs[i].gps_baudrateIndex],
+                    baudRates[serialConfigDefault->portConfigs[i].telemetry_baudrateIndex],
+                    baudRates[serialConfigDefault->portConfigs[i].peripheral_baudrateIndex]
+                );
+            }
+        }
+        const bool named = serialConfig->portConfigs[i].functionMask == FUNCTION_HEADTRACKER_SBUS;
+        if (named) {
+            cliDumpPrintLinef(dumpMask, equalsDefault, namedFormat,
+                serialConfig->portConfigs[i].identifier,
+                baudRates[serialConfig->portConfigs[i].msp_baudrateIndex],
+                baudRates[serialConfig->portConfigs[i].gps_baudrateIndex],
+                baudRates[serialConfig->portConfigs[i].telemetry_baudrateIndex],
+                baudRates[serialConfig->portConfigs[i].peripheral_baudrateIndex]
+            );
+        } else {
+            cliDumpPrintLinef(dumpMask, equalsDefault, format,
+                serialConfig->portConfigs[i].identifier,
+                serialConfig->portConfigs[i].functionMask,
+                baudRates[serialConfig->portConfigs[i].msp_baudrateIndex],
+                baudRates[serialConfig->portConfigs[i].gps_baudrateIndex],
+                baudRates[serialConfig->portConfigs[i].telemetry_baudrateIndex],
+                baudRates[serialConfig->portConfigs[i].peripheral_baudrateIndex]
             );
         }
-        cliDumpPrintLinef(dumpMask, equalsDefault, format,
-            serialConfig->portConfigs[i].identifier,
-            serialConfig->portConfigs[i].functionMask,
-            baudRates[serialConfig->portConfigs[i].msp_baudrateIndex],
-            baudRates[serialConfig->portConfigs[i].gps_baudrateIndex],
-            baudRates[serialConfig->portConfigs[i].telemetry_baudrateIndex],
-            baudRates[serialConfig->portConfigs[i].peripheral_baudrateIndex]
-            );
     }
 }
 
@@ -882,7 +912,19 @@ static void cliSerial(char *cmdline)
 
     ptr = nextArg(ptr);
     if (ptr) {
-        switch (*ptr) {
+        const char *name = ptr;
+        if (*name == '+' || *name == '-') {
+            name++;
+        }
+        if (cliSerialTokenIs(name, "DJI_SBUS")) {
+            if (*ptr == '+') {
+                portConfig.functionMask |= FUNCTION_HEADTRACKER_SBUS;
+            } else if (*ptr == '-') {
+                portConfig.functionMask &= ~FUNCTION_HEADTRACKER_SBUS;
+            } else {
+                portConfig.functionMask = FUNCTION_HEADTRACKER_SBUS;
+            }
+        } else switch (*ptr) {
             case '+':
                 // Add function
                 ptr++;
