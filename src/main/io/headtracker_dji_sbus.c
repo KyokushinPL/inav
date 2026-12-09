@@ -284,6 +284,9 @@ void djiSbusPrepareSerialConfig(void)
     }
 
     if (headTrackerConfig()->devType != HEADTRACKER_DJI_SBUS) {
+        for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
+            cfg->portConfigs[i].functionMask &= ~FUNCTION_HEADTRACKER_SBUS;
+        }
         return;
     }
 

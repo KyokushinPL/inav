@@ -71,6 +71,7 @@ bool cliMode = false;
 #include "drivers/time.h"
 #include "drivers/usb_msc.h"
 #include "drivers/vtx_common.h"
+#include "drivers/headtracker_common.h"
 #include "fc/fc_core.h"
 #include "fc/cli.h"
 #include "fc/config.h"
@@ -999,6 +1000,16 @@ static void cliSerial(char *cmdline)
     }
 
     memcpy(currentConfig, &portConfig, sizeof(portConfig));
+
+#if defined(USE_HEADTRACKER) && defined(USE_HEADTRACKER_DJI_SBUS)
+    // The Configurator drops bit 30 when it rewrites port masks. Remember the
+    // UART in a normal setting so the next boot can put the bit back.
+    if (portConfig.functionMask == FUNCTION_HEADTRACKER_SBUS) {
+        headTrackerConfigMutable()->dji_sbus_port = (uint8_t)portConfig.identifier;
+    } else if (headTrackerConfig()->dji_sbus_port == (uint8_t)portConfig.identifier) {
+        headTrackerConfigMutable()->dji_sbus_port = 255;
+    }
+#endif
 }
 
 #ifdef USE_SERIAL_PASSTHROUGH
