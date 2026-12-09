@@ -97,7 +97,7 @@ bool cliMode = false;
 #include "io/osd/custom_elements.h"
 #include "io/motor_srxl2.h"
 #include "io/serial.h"
-#include "io/headtracker_dji_sbus.h"
+#include "io/headtracker_dji.h"
 
 #include "fc/fc_msp_box.h"
 
@@ -822,13 +822,6 @@ static void cliAux(char *cmdline)
     }
 }
 
-static bool cliSerialTokenIs(const char *token, const char *word)
-{
-    const int length = (int)strlen(word);
-    return sl_strncasecmp(token, word, length) == 0
-        && (token[length] == '\0' || isspace((unsigned char)token[length]));
-}
-
 static void printSerial(uint8_t dumpMask, const serialConfig_t *serialConfig, const serialConfig_t *serialConfigDefault)
 {
     const char *format = "serial %d %d %ld %ld %ld %ld";
@@ -890,19 +883,7 @@ static void cliSerial(char *cmdline)
 
     ptr = nextArg(ptr);
     if (ptr) {
-        const char *name = ptr;
-        if (*name == '+' || *name == '-') {
-            name++;
-        }
-        if (cliSerialTokenIs(name, "DJI_SBUS")) {
-            if (*ptr == '+') {
-                portConfig.functionMask |= FUNCTION_HEADTRACKER_SBUS;
-            } else if (*ptr == '-') {
-                portConfig.functionMask &= ~FUNCTION_HEADTRACKER_SBUS;
-            } else {
-                portConfig.functionMask = FUNCTION_HEADTRACKER_SBUS;
-            }
-        } else switch (*ptr) {
+        switch (*ptr) {
             case '+':
                 // Add function
                 ptr++;
@@ -964,15 +945,9 @@ static void cliSerial(char *cmdline)
         return;
     }
 
-    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) &&
-        (portConfig.functionMask & ~FUNCTION_HEADTRACKER_SBUS)) {
-        cliPrintErrorLinef("DJI_SBUS cannot share a port");
-        return;
-    }
-
-#if defined(USE_HEADTRACKER) && defined(USE_HEADTRACKER_DJI_SBUS)
-    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !djiSbusIsPortSupported(portConfig.identifier)) {
-        cliPrintErrorLinef("DJI_SBUS needs a hardware UART with 8E2 support");
+#ifdef USE_HEADTRACKER
+    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !djiSbusIsPortUsable(&portConfig)) {
+        cliPrintErrorLinef("Function 30 (DJI SBUS) needs its own hardware UART with 8E2");
         return;
     }
 #endif

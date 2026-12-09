@@ -53,7 +53,7 @@
 
 #include "io/beeper.h"
 #include "io/serial.h"
-#include "io/headtracker_dji_sbus.h"
+#include "io/headtracker_dji.h"
 #include "io/ledstrip.h"
 #include "io/gps.h"
 #include "io/osd.h"
@@ -258,7 +258,7 @@ void validateAndFixConfig(void)
     }
 #endif
 
-#if defined(USE_HEADTRACKER) && defined(USE_HEADTRACKER_DJI_SBUS)
+#ifdef USE_HEADTRACKER
     djiSbusPrepareSerialConfig();
 #endif
     if (!isSerialConfigValid(serialConfigMutable())) {
