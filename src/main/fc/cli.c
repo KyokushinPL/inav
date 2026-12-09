@@ -986,6 +986,12 @@ static void cliSerial(char *cmdline)
         return;
     }
 
+    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) &&
+        (portConfig.functionMask & ~FUNCTION_HEADTRACKER_SBUS)) {
+        cliPrintErrorLinef("DJI_SBUS cannot share a port");
+        return;
+    }
+
     const uint32_t duplicatedFunctions = serialGetDuplicatedSinglePortFunctions(&portConfig);
     if (duplicatedFunctions) {
         cliPrintErrorLinef("Function %d is already assigned to another port", (int)duplicatedFunctions);

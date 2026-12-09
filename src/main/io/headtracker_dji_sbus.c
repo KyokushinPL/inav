@@ -271,6 +271,38 @@ static headTrackerDevice_t headTrackerDjiSbusDevice = {
     .expires = 0,
 };
 
+void djiSbusPrepareSerialConfig(void)
+{
+    serialConfig_t *cfg = serialConfigMutable();
+
+    // A shared mask is invalid and validateAndFixConfig would reset every port.
+    for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
+        uint32_t mask = cfg->portConfigs[i].functionMask;
+        if ((mask & FUNCTION_HEADTRACKER_SBUS) && (mask & ~FUNCTION_HEADTRACKER_SBUS)) {
+            cfg->portConfigs[i].functionMask = mask & ~FUNCTION_HEADTRACKER_SBUS;
+        }
+    }
+
+    if (headTrackerConfig()->devType != HEADTRACKER_DJI_SBUS) {
+        return;
+    }
+
+    const uint8_t port = headTrackerConfig()->dji_sbus_port;
+    if (port == 255 || port > SERIAL_PORT_USART8) {
+        return;
+    }
+
+    serialPortConfig_t *portConfig = serialFindPortConfiguration((serialPortIdentifier_e)port);
+    if (!portConfig) {
+        return;
+    }
+    // Only an empty UART. GPS, RX and the other functions stay where they are,
+    // and the bit is visible to PWM and I2C pin reservation.
+    if (portConfig->functionMask == 0 || portConfig->functionMask == FUNCTION_HEADTRACKER_SBUS) {
+        portConfig->functionMask = FUNCTION_HEADTRACKER_SBUS;
+    }
+}
+
 void djiSbusHeadTrackerInit(void)
 {
     if (headTrackerConfig()->devType != HEADTRACKER_DJI_SBUS) {
@@ -289,6 +321,11 @@ void djiSbusHeadTrackerInit(void)
         }
     }
     if (identifier < SERIAL_PORT_USART1 || identifier > SERIAL_PORT_USART8) {
+        return;
+    }
+
+    const serialPortConfig_t *owned = serialFindPortConfiguration(identifier);
+    if (!owned || owned->functionMask != FUNCTION_HEADTRACKER_SBUS) {
         return;
     }
 
