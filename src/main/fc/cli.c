@@ -92,12 +92,12 @@ bool cliMode = false;
 #include "io/flashfs.h"
 #include "io/gps.h"
 #include "io/gps_ublox.h"
+#include "io/headtracker_dji.h"
 #include "io/ledstrip.h"
 #include "io/osd.h"
 #include "io/osd/custom_elements.h"
 #include "io/motor_srxl2.h"
 #include "io/serial.h"
-#include "io/headtracker_dji.h"
 
 #include "fc/fc_msp_box.h"
 
