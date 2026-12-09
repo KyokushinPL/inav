@@ -128,6 +128,18 @@ static uint16_t djiSbusChannel(const uint8_t *frame, uint8_t channel)
     return ((p[0] | p[1] << 8 | p[2] << 16) >> (bit % 8)) & 0x7FF;
 }
 
+// Head angle of a pulse. A pulse outside 1000..2000 us is not a new turn.
+static int16_t djiAngle(int us)
+{
+    return constrain(scaleRange(us, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX),
+                     HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+}
+
+static int16_t djiSbusAngle(const uint8_t *frame, uint8_t channel)
+{
+    return djiAngle(sbusDecodeChannelValue(djiSbusChannel(frame, channel), false));
+}
+
 // Age from reception. A negative age is a wrapped clock, never fresh.
 static bool djiSbusAgeOk(timeUs_t now)
 {
@@ -150,7 +162,7 @@ static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
         *newSample = sampleNeeded || !(sbusRx.frame[DJI_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
             if (channel[i] >= 1 && channel[i] <= 16
-                && djiSbusChannel(sbusRx.frame, channel[i]) != djiSbusChannel(sbusFrame, channel[i])) {
+                && djiSbusAngle(sbusRx.frame, channel[i]) != djiSbusAngle(sbusFrame, channel[i])) {
                 *newSample = true;
             }
         }
@@ -240,10 +252,7 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
             axes[i].output = 0;         // paused: keep angle and zero, restart the output from neutral
             axes[i].recentering = false;
         } else {
-            const int us = sbus ? sbusDecodeChannelValue(djiSbusChannel(sbusFrame, channel[i]), false) : rxGetChannelValue(channel[i] - 1);
-            // A pulse outside 1000..2000 us is not a new turn.
-            const int16_t raw = constrain(scaleRange(us, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX),
-                                          HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+            const int16_t raw = sbus ? djiSbusAngle(sbusFrame, channel[i]) : djiAngle(rxGetChannelValue(channel[i] - 1));
             djiTrackAxis(&axes[i], raw, setZero, newSample);
         }
     }
