@@ -26,7 +26,9 @@
  *   roll  -> roll  (INPUT_HEADTRACKER_ROLL)
  * Servo mixer and GIMBAL HEADTRACKER both read those values. Recenter is the
  * DJI_RC path: any edge of HEADTRACKER RECENTER stores the angle, then the
- * difference wraps on the same -2048..2047 circle.
+ * difference wraps on the same -2048..2047 circle. The math is
+ * headTrackerRecenterApply() in headtracker_recenter.c. Replace that
+ * function when feature/dji-rc-headtracker changes.
  *
  * CLI (port id is the same as `serial`: UART1 = 0, UART2 = 1, ...):
  *   serial 5 +30
@@ -61,7 +63,7 @@
 #include "io/headtracker_dji_sbus.h"
 #include "io/serial.h"
 
-#include "fc/rc_modes.h"
+#include "io/headtracker_recenter.h"
 #include "rx/rx.h"
 #include "rx/sbus_channels.h"
 
@@ -91,19 +93,6 @@ static bool frameFresh = false;
 static timeUs_t lastFrameUs = 0;
 static sbusChannels_t lastChannels;
 static uint8_t lastFlags = 0;
-static int16_t offsetPan = 0;
-static int16_t offsetTilt = 0;
-static int16_t offsetRoll = 0;
-static bool prevRecenter = false;
-
-// Copied from headtracker_dji_rc.c. Recenter must wrap, not clamp.
-static int16_t wrapHeadTracker(int32_t value) {
-    value -= HEADTRACKER_RANGE_MIN;
-    value %= 4096;
-    if (value < 0) value += 4096;
-    value += HEADTRACKER_RANGE_MIN;
-    return (int16_t)value;
-}
 
 static uint16_t sbusToUs(uint16_t sbusValue)
 {
@@ -230,18 +219,7 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         int16_t tilt = mapAxis(&lastChannels, cfg->dji_sbus_pitch_channel);
         int16_t roll = mapAxis(&lastChannels, cfg->dji_sbus_roll_channel);
 
-        // Trigger recenter on ANY state change of the mode
-        const bool recenterNow = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
-        if (recenterNow != prevRecenter) {
-            offsetPan = pan;
-            offsetTilt = tilt;
-            offsetRoll = roll;
-        }
-        prevRecenter = recenterNow;
-
-        pan = wrapHeadTracker((int32_t)pan - offsetPan);
-        tilt = wrapHeadTracker((int32_t)tilt - offsetTilt);
-        roll = wrapHeadTracker((int32_t)roll - offsetRoll);
+        headTrackerRecenterApply(&pan, &tilt, &roll);
 
         dev->pan = pan;
         dev->tilt = tilt;
@@ -331,10 +309,6 @@ void djiSbusHeadTrackerInit(void)
     lastFrameUs = 0;
     lastFlags = 0;
     memset(&lastChannels, 0, sizeof(lastChannels));
-    offsetPan = 0;
-    offsetTilt = 0;
-    offsetRoll = 0;
-    prevRecenter = false;
     headTrackerCommonSetDevice(&headTrackerDjiSbusDevice);
 }
 

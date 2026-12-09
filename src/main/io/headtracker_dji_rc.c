@@ -9,12 +9,11 @@
 #include "common/utils.h"
 #include "drivers/headtracker_common.h"
 #include "drivers/time.h"
-#include "fc/rc_modes.h"
 #include "io/headtracker_dji_rc.h"
+#include "io/headtracker_recenter.h"
 #include "rx/rx.h"
 
 static bool isReady = false;
-static int16_t offsetPan = 0, offsetTilt = 0, offsetRoll = 0;
 
 static void headTrackerRchProcess(headTrackerDevice_t *dev, timeUs_t now);
 static bool headTrackerRchIsValid(const headTrackerDevice_t *dev);
@@ -36,14 +35,6 @@ static int16_t mapRcToHeadTracker(uint16_t rcValue) {
     return scaleRange(rcValue, PWM_RANGE_MIN, PWM_RANGE_MAX, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
 }
 
-static int16_t wrapHeadTracker(int32_t value) {
-    value -= HEADTRACKER_RANGE_MIN;
-    value %= 4096;
-    if (value < 0) value += 4096;
-    value += HEADTRACKER_RANGE_MIN;
-    return (int16_t)value;
-}
-
 static void headTrackerRchProcess(headTrackerDevice_t *dev, timeUs_t now) {
     UNUSED(now);
     const headTrackerConfig_t *cfg = headTrackerConfig();
@@ -59,19 +50,7 @@ static void headTrackerRchProcess(headTrackerDevice_t *dev, timeUs_t now) {
     if (rollCh > 0 && rollCh <= MAX_SUPPORTED_RC_CHANNEL_COUNT)
         roll = mapRcToHeadTracker(rxGetChannelValue(rollCh - 1));
 
-    // Trigger recenter on ANY state change of the mode
-    static bool prevRecenter = false;
-    bool recenterNow = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
-    if (recenterNow != prevRecenter) {
-        offsetPan = pan;
-        offsetTilt = tilt;
-        offsetRoll = roll;
-    }
-    prevRecenter = recenterNow;
-
-    pan = wrapHeadTracker((int32_t)pan - offsetPan);
-    tilt = wrapHeadTracker((int32_t)tilt - offsetTilt);
-    roll = wrapHeadTracker((int32_t)roll - offsetRoll);
+    headTrackerRecenterApply(&pan, &tilt, &roll);
 
     dev->pan = pan;
     dev->tilt = tilt;
