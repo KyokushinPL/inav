@@ -48,7 +48,6 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <stddef.h>
 #include <string.h>
 
 #include "platform.h"
@@ -95,6 +94,7 @@ static djiSbusParser_t parser;
 static bool portOpen = false;
 static bool frameFresh = false;
 static bool haveFrame = false;
+static bool sampleNeeded = true;    // after a restart the first usable frame always counts
 static timeUs_t lastFrameUs = 0;
 static sbusChannels_t lastChannels;
 static uint8_t lastFlags = 0;
@@ -208,6 +208,14 @@ static bool frameIsFresh(timeUs_t now)
     return haveFrame && age >= 0 && age <= DJI_SBUS_TIMEOUT_US;
 }
 
+static bool trackedAxesChanged(const sbusChannels_t *a, const sbusChannels_t *b)
+{
+    const headTrackerConfig_t *cfg = headTrackerConfig();
+    return sbusChannelRaw(a, cfg->dji_sbus_yaw_channel) != sbusChannelRaw(b, cfg->dji_sbus_yaw_channel)
+        || sbusChannelRaw(a, cfg->dji_sbus_pitch_channel) != sbusChannelRaw(b, cfg->dji_sbus_pitch_channel)
+        || sbusChannelRaw(a, cfg->dji_sbus_roll_channel) != sbusChannelRaw(b, cfg->dji_sbus_roll_channel);
+}
+
 static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
 {
     bool newSample = false;
@@ -221,6 +229,7 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         // neutral, even if the gap fell between two task calls.
         if (!frameIsFresh(frameUs)) {
             headTrackerRecenterHold();
+            sampleNeeded = true;
         }
         // Age counts from reception, so a frame left waiting is not made fresh again.
         lastFrameUs = frameUs;
@@ -229,23 +238,28 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
         // Failsafe drops tracking. Signal-loss marks a repeated frame: it keeps
         // the link fresh but moves the output only if the angles really changed.
         if ((lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) == 0) {
-            newSample = (lastFlags & SBUS_FLAG_SIGNAL_LOSS) == 0
-                || memcmp(&channels, &lastChannels, offsetof(sbusChannels_t, flags)) != 0;
+            newSample = sampleNeeded
+                || (lastFlags & SBUS_FLAG_SIGNAL_LOSS) == 0
+                || trackedAxesChanged(&channels, &lastChannels);
             lastChannels = channels;
         }
     }
 
     const bool failed = (lastFlags & SBUS_FLAG_FAILSAFE_ACTIVE) != 0;
+    // Read the clock after the mailbox: a frame completed during this task
+    // must not look like it came from the future.
+    const timeUs_t nowUs = micros();
 
-    if (!frameIsFresh(now) || failed) {
+    if (!frameIsFresh(nowUs) || failed) {
         dev->pan = 0;
         dev->tilt = 0;
         dev->roll = 0;
         frameFresh = false;
-        if (!frameIsFresh(now)) {
+        if (!frameIsFresh(nowUs)) {
             haveFrame = false;   // retired: only a new reception restores tracking
         }
         headTrackerRecenterHold();
+        sampleNeeded = true;
     } else {
         const headTrackerConfig_t *cfg = headTrackerConfig();
         int16_t value[HEADTRACKER_AXIS_COUNT] = {
@@ -261,6 +275,9 @@ static void headTrackerDjiSbusProcess(headTrackerDevice_t *dev, timeUs_t now)
 
         // Only a newly received frame moves the output; a held frame does not.
         headTrackerRecenterApply(value, enabled, newSample);
+        if (newSample) {
+            sampleNeeded = false;
+        }
 
         dev->pan = value[HEADTRACKER_AXIS_PAN];
         dev->tilt = value[HEADTRACKER_AXIS_TILT];
@@ -379,6 +396,7 @@ void djiSbusHeadTrackerInit(void)
     portOpen = true;
     frameFresh = false;
     haveFrame = false;
+    sampleNeeded = true;
     lastFrameUs = 0;
     lastFlags = 0;
     memset(&lastChannels, 0, sizeof(lastChannels));
