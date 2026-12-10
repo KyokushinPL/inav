@@ -80,14 +80,6 @@ typedef struct headTrackerConfig_s {
     float pan_ratio;
     float tilt_ratio;
     float roll_ratio;
-    uint8_t dji_rc_pitch_channel;
-    uint8_t dji_rc_yaw_channel;
-    uint8_t dji_rc_roll_channel;
-    uint8_t dji_sbus_pitch_channel; // 1-based SBUS channel, 0 = axis off
-    uint8_t dji_sbus_yaw_channel;
-    uint8_t dji_sbus_roll_channel;
-    bool dji_sbus_fast;             // ON = 200000 (Goggles 3 "SBUS baud fast")
-    bool dji_sbus_inverted;         // ON = hardware invert, standard inverted SBUS
 } headTrackerConfig_t;
 
 #ifdef USE_HEADTRACKER

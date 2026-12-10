@@ -47,14 +47,6 @@ PG_RESET_TEMPLATE(headTrackerConfig_t, headTrackerConfig,
     .pan_ratio = SETTING_HEADTRACKER_PAN_RATIO_DEFAULT,
     .tilt_ratio = SETTING_HEADTRACKER_TILT_RATIO_DEFAULT,
     .roll_ratio = SETTING_HEADTRACKER_ROLL_RATIO_DEFAULT,
-    .dji_rc_pitch_channel = SETTING_HEADTRACKER_DJI_RC_PITCH_CHANNEL_DEFAULT,
-    .dji_rc_yaw_channel = SETTING_HEADTRACKER_DJI_RC_YAW_CHANNEL_DEFAULT,
-    .dji_rc_roll_channel = SETTING_HEADTRACKER_DJI_RC_ROLL_CHANNEL_DEFAULT,
-    .dji_sbus_pitch_channel = SETTING_HEADTRACKER_DJI_SBUS_PITCH_CHANNEL_DEFAULT,
-    .dji_sbus_yaw_channel = SETTING_HEADTRACKER_DJI_SBUS_YAW_CHANNEL_DEFAULT,
-    .dji_sbus_roll_channel = SETTING_HEADTRACKER_DJI_SBUS_ROLL_CHANNEL_DEFAULT,
-    .dji_sbus_fast = SETTING_HEADTRACKER_DJI_SBUS_FAST_DEFAULT,
-    .dji_sbus_inverted = SETTING_HEADTRACKER_DJI_SBUS_INVERTED_DEFAULT,
 );
 
 static headTrackerDevice_t *commonHeadTrackerDevice = NULL;

@@ -37,6 +37,7 @@
 #include "build/debug.h"
 #include "common/maths.h"
 #include "common/utils.h"
+#include "config/parameter_group_ids.h"
 #include "drivers/headtracker_common.h"
 #include "drivers/time.h"
 #include "fc/rc_modes.h"
@@ -44,6 +45,21 @@
 #include "io/headtracker_dji.h"
 #include "rx/rx.h"
 #include "rx/sbus_channels.h"
+
+#include "settings_generated.h"
+
+PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 0);
+
+PG_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig,
+    .rc_pitch_channel = SETTING_HEADTRACKER_DJI_RC_PITCH_CHANNEL_DEFAULT,
+    .rc_yaw_channel = SETTING_HEADTRACKER_DJI_RC_YAW_CHANNEL_DEFAULT,
+    .rc_roll_channel = SETTING_HEADTRACKER_DJI_RC_ROLL_CHANNEL_DEFAULT,
+    .sbus_pitch_channel = SETTING_HEADTRACKER_DJI_SBUS_PITCH_CHANNEL_DEFAULT,
+    .sbus_yaw_channel = SETTING_HEADTRACKER_DJI_SBUS_YAW_CHANNEL_DEFAULT,
+    .sbus_roll_channel = SETTING_HEADTRACKER_DJI_SBUS_ROLL_CHANNEL_DEFAULT,
+    .sbus_fast = SETTING_HEADTRACKER_DJI_SBUS_FAST_DEFAULT,
+    .sbus_inverted = SETTING_HEADTRACKER_DJI_SBUS_INVERTED_DEFAULT,
+);
 
 #define DJI_HT_CIRCLE       4096                    // one turn of the goggles' angle
 #define DJI_HT_ANGLE_LIMIT  (DJI_HT_CIRCLE * 16)    // keeps the unwrapped angle far from overflow
@@ -220,11 +236,12 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
 {
     UNUSED(now);
     const headTrackerConfig_t *cfg = headTrackerConfig();
+    const headTrackerDjiConfig_t *dji = headTrackerDjiConfig();
     const bool sbus = djiType == HEADTRACKER_DJI_SBUS;
     const uint8_t channel[3] = {
-        sbus ? cfg->dji_sbus_yaw_channel : cfg->dji_rc_yaw_channel,
-        sbus ? cfg->dji_sbus_pitch_channel : cfg->dji_rc_pitch_channel,
-        sbus ? cfg->dji_sbus_roll_channel : cfg->dji_rc_roll_channel,
+        sbus ? dji->sbus_yaw_channel : dji->rc_yaw_channel,
+        sbus ? dji->sbus_pitch_channel : dji->rc_pitch_channel,
+        sbus ? dji->sbus_roll_channel : dji->rc_roll_channel,
     };
     const uint8_t channelCount = sbus ? 16 : MIN(rxRuntimeConfig.channelCount, MAX_SUPPORTED_RC_CHANNEL_COUNT);
 
@@ -318,13 +335,14 @@ void djiSbusPrepareSerialConfig(void)
 void djiHeadTrackerInit(void)
 {
     const headTrackerConfig_t *cfg = headTrackerConfig();
+    const headTrackerDjiConfig_t *dji = headTrackerDjiConfig();
     if (cfg->devType == HEADTRACKER_DJI_SBUS) {
         // Only the UART the user assigned to function 30. Nothing is claimed here.
         const serialPortConfig_t *port = findSerialPortConfig(FUNCTION_HEADTRACKER_SBUS);
-        sbusRx.gapUs = cfg->dji_sbus_fast ? 240 : 480;    // 4 byte times
+        sbusRx.gapUs = dji->sbus_fast ? 240 : 480;    // 4 byte times
         if (!port || !djiSbusIsPortUsable(port) || !openSerialPort(port->identifier, FUNCTION_HEADTRACKER_SBUS,
-                djiSbusReceive, NULL, cfg->dji_sbus_fast ? SBUS_BAUDRATE_FAST : SBUS_BAUDRATE, MODE_RX,
-                SBUS_PORT_OPTIONS | (cfg->dji_sbus_inverted ? SERIAL_INVERTED : 0))) {
+                djiSbusReceive, NULL, dji->sbus_fast ? SBUS_BAUDRATE_FAST : SBUS_BAUDRATE, MODE_RX,
+                SBUS_PORT_OPTIONS | (dji->sbus_inverted ? SERIAL_INVERTED : 0))) {
             return;
         }
     } else if (cfg->devType != HEADTRACKER_DJI_RC) {
