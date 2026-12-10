@@ -2283,7 +2283,7 @@ This setting limits yaw rotation rate that HEADING_HOLD controller can request f
 
 ### headtracker_dji_rc_pitch_channel
 
-RC channel for headtracker pitch/tilt (1-based)
+RC channel for DJI headtracker pitch/tilt (1-based, 0 = off)
 
 | Default | Min | Max |
 | --- | --- | --- |
@@ -2293,7 +2293,7 @@ RC channel for headtracker pitch/tilt (1-based)
 
 ### headtracker_dji_rc_roll_channel
 
-RC channel for headtracker roll (1-based)
+RC channel for DJI headtracker roll (1-based, 0 = off)
 
 | Default | Min | Max |
 | --- | --- | --- |
@@ -2303,7 +2303,7 @@ RC channel for headtracker roll (1-based)
 
 ### headtracker_dji_rc_yaw_channel
 
-RC channel for headtracker yaw/pan (1-based)
+RC channel for DJI headtracker yaw/pan (1-based, 0 = off)
 
 | Default | Min | Max |
 | --- | --- | --- |

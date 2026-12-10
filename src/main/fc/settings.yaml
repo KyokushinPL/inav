@@ -4805,21 +4805,21 @@ groups:
       min: 0
       max: 5
     - name: headtracker_dji_rc_pitch_channel
-      description: "RC channel for headtracker pitch/tilt (1-based)"
+      description: "RC channel for DJI headtracker pitch/tilt (1-based, 0 = off)"
       type: uint8_t
       default_value: 14
       field: dji_rc_pitch_channel
       min: 0
       max: 32
     - name: headtracker_dji_rc_yaw_channel
-      description: "RC channel for headtracker yaw/pan (1-based)"
+      description: "RC channel for DJI headtracker yaw/pan (1-based, 0 = off)"
       type: uint8_t
       default_value: 15
       field: dji_rc_yaw_channel
       min: 0
       max: 32
     - name: headtracker_dji_rc_roll_channel
-      description: "RC channel for headtracker roll (1-based)"
+      description: "RC channel for DJI headtracker roll (1-based, 0 = off)"
       type: uint8_t
       default_value: 16
       field: dji_rc_roll_channel
