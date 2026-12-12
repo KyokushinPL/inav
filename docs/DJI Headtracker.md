@@ -27,7 +27,7 @@ The output moves at most a fixed step per new sample, so a sudden jump in the in
   * `DJI_SBUS`: no SBUS frame for 100 ms, or the air unit flags failsafe.
 
   When the signal returns, the output starts from neutral and moves to the head position at the normal rate.
-* **Channel 0 turns an axis off.** An axis with channel 0, or with a channel above the number of channels the link provides, stays exactly at neutral.
+* **Channel 0 turns an axis off.** An axis with channel 0, or with a channel above the number of channels the link provides (16 for `DJI_SBUS`, the receiver's channel count for `DJI_RC`), stays exactly at neutral.
 * **Nothing else is changed.** The headtracker only feeds the mixer inputs and the serial gimbal listed above. It does not take over motor or servo outputs on its own: a servo moves only if you add a mixer rule for it.
 * **DJI_SBUS uses only the UART you assign.** The firmware does not claim a port by itself. The port must be a hardware UART with no other function. The `serial` CLI command refuses any other port.
 
@@ -49,9 +49,9 @@ CLI:
 
 ```
 set headtracker_type = DJI_RC
-set headtracker_dji_rc_pitch_channel = 14
-set headtracker_dji_rc_yaw_channel = 15
-set headtracker_dji_rc_roll_channel = 16
+set headtracker_dji_pitch_channel = 14
+set headtracker_dji_yaw_channel = 15
+set headtracker_dji_roll_channel = 16
 save
 ```
 
@@ -77,9 +77,9 @@ CLI. `serial 0` is UART1; use the index of your UART:
 ```
 serial 0 DJI_SBUS
 set headtracker_type = DJI_SBUS
-set headtracker_dji_sbus_pitch_channel = 14
-set headtracker_dji_sbus_yaw_channel = 15
-set headtracker_dji_sbus_roll_channel = 16
+set headtracker_dji_pitch_channel = 14
+set headtracker_dji_yaw_channel = 15
+set headtracker_dji_roll_channel = 16
 set headtracker_dji_sbus_fast = ON
 set headtracker_dji_sbus_inverted = ON
 save
@@ -105,15 +105,14 @@ A recenter made while the signal is lost is applied when the signal returns.
 
 # Settings
 
+The three channel settings are shared by `DJI_RC` and `DJI_SBUS`: they are receiver channels with `DJI_RC` and goggles SBUS channels with `DJI_SBUS`.
+
 | Setting | Default | Range | Description |
 | --- | --- | --- | --- |
 | `headtracker_type` | `NONE` | `NONE`, `SERIAL`, `MSP`, `DJI_RC`, `DJI_SBUS` | Headtracker source |
-| `headtracker_dji_rc_pitch_channel` | 14 | 0 - 32 | RC channel for head pitch (tilt). 0 = off |
-| `headtracker_dji_rc_yaw_channel` | 15 | 0 - 32 | RC channel for head yaw (pan). 0 = off |
-| `headtracker_dji_rc_roll_channel` | 16 | 0 - 32 | RC channel for head roll. 0 = off |
-| `headtracker_dji_sbus_pitch_channel` | 14 | 0 - 16 | DJI SBUS channel for head pitch (tilt). 0 = off |
-| `headtracker_dji_sbus_yaw_channel` | 15 | 0 - 16 | DJI SBUS channel for head yaw (pan). 0 = off |
-| `headtracker_dji_sbus_roll_channel` | 16 | 0 - 16 | DJI SBUS channel for head roll. 0 = off |
+| `headtracker_dji_pitch_channel` | 14 | 0 - 32 | Channel for head pitch (tilt). 0 = off |
+| `headtracker_dji_yaw_channel` | 15 | 0 - 32 | Channel for head yaw (pan). 0 = off |
+| `headtracker_dji_roll_channel` | 16 | 0 - 32 | Channel for head roll. 0 = off |
 | `headtracker_dji_sbus_fast` | ON | OFF, ON | ON = 200000 baud (Goggles 3 / N3), OFF = 100000 baud |
 | `headtracker_dji_sbus_inverted` | ON | OFF, ON | Inverted SBUS signal. See [UART requirements](#uart-requirements) |
 | `headtracker_pan_ratio`, `headtracker_tilt_ratio`, `headtracker_roll_ratio` | 1 | 0 - 5 | Head movement vs output movement |

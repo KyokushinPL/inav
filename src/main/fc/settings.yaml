@@ -4809,48 +4809,27 @@ groups:
     headers: ["io/headtracker_dji.h"]
     condition: USE_HEADTRACKER
     members:
-    - name: headtracker_dji_rc_pitch_channel
-      description: "RC channel for DJI headtracker pitch/tilt (1-based, 0 = off)"
+    - name: headtracker_dji_pitch_channel
+      description: "Channel for DJI headtracker pitch/tilt (1-based, 0 = off). Shared by DJI_RC (receiver channel) and DJI_SBUS (goggles SBUS channel, 1-16; a higher value turns the axis off)"
       type: uint8_t
       default_value: 14
-      field: rc_pitch_channel
+      field: pitch_channel
       min: 0
       max: 32
-    - name: headtracker_dji_rc_yaw_channel
-      description: "RC channel for DJI headtracker yaw/pan (1-based, 0 = off)"
+    - name: headtracker_dji_yaw_channel
+      description: "Channel for DJI headtracker yaw/pan (1-based, 0 = off). Shared by DJI_RC (receiver channel) and DJI_SBUS (goggles SBUS channel, 1-16; a higher value turns the axis off)"
       type: uint8_t
       default_value: 15
-      field: rc_yaw_channel
+      field: yaw_channel
       min: 0
       max: 32
-    - name: headtracker_dji_rc_roll_channel
-      description: "RC channel for DJI headtracker roll (1-based, 0 = off)"
+    - name: headtracker_dji_roll_channel
+      description: "Channel for DJI headtracker roll (1-based, 0 = off). Shared by DJI_RC (receiver channel) and DJI_SBUS (goggles SBUS channel, 1-16; a higher value turns the axis off)"
       type: uint8_t
       default_value: 16
-      field: rc_roll_channel
+      field: roll_channel
       min: 0
       max: 32
-    - name: headtracker_dji_sbus_pitch_channel
-      description: "SBUS channel for DJI headtracker pitch/tilt (1-based, 0 = off)"
-      type: uint8_t
-      default_value: 14
-      field: sbus_pitch_channel
-      min: 0
-      max: 16
-    - name: headtracker_dji_sbus_yaw_channel
-      description: "SBUS channel for DJI headtracker yaw/pan (1-based, 0 = off)"
-      type: uint8_t
-      default_value: 15
-      field: sbus_yaw_channel
-      min: 0
-      max: 16
-    - name: headtracker_dji_sbus_roll_channel
-      description: "SBUS channel for DJI headtracker roll (1-based, 0 = off)"
-      type: uint8_t
-      default_value: 16
-      field: sbus_roll_channel
-      min: 0
-      max: 16
     - name: headtracker_dji_sbus_fast
       description: "DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000"
       type: bool

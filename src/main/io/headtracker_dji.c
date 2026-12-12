@@ -48,15 +48,13 @@
 
 #include "settings_generated.h"
 
-PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 0);
+// Version 1: the separate RC and SBUS channel settings became one shared set.
+PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 1);
 
 PG_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig,
-    .rc_pitch_channel = SETTING_HEADTRACKER_DJI_RC_PITCH_CHANNEL_DEFAULT,
-    .rc_yaw_channel = SETTING_HEADTRACKER_DJI_RC_YAW_CHANNEL_DEFAULT,
-    .rc_roll_channel = SETTING_HEADTRACKER_DJI_RC_ROLL_CHANNEL_DEFAULT,
-    .sbus_pitch_channel = SETTING_HEADTRACKER_DJI_SBUS_PITCH_CHANNEL_DEFAULT,
-    .sbus_yaw_channel = SETTING_HEADTRACKER_DJI_SBUS_YAW_CHANNEL_DEFAULT,
-    .sbus_roll_channel = SETTING_HEADTRACKER_DJI_SBUS_ROLL_CHANNEL_DEFAULT,
+    .pitch_channel = SETTING_HEADTRACKER_DJI_PITCH_CHANNEL_DEFAULT,
+    .yaw_channel = SETTING_HEADTRACKER_DJI_YAW_CHANNEL_DEFAULT,
+    .roll_channel = SETTING_HEADTRACKER_DJI_ROLL_CHANNEL_DEFAULT,
     .sbus_fast = SETTING_HEADTRACKER_DJI_SBUS_FAST_DEFAULT,
     .sbus_inverted = SETTING_HEADTRACKER_DJI_SBUS_INVERTED_DEFAULT,
 );
@@ -238,11 +236,8 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
     const headTrackerConfig_t *cfg = headTrackerConfig();
     const headTrackerDjiConfig_t *dji = headTrackerDjiConfig();
     const bool sbus = djiType == HEADTRACKER_DJI_SBUS;
-    const uint8_t channel[3] = {
-        sbus ? dji->sbus_yaw_channel : dji->rc_yaw_channel,
-        sbus ? dji->sbus_pitch_channel : dji->rc_pitch_channel,
-        sbus ? dji->sbus_roll_channel : dji->rc_roll_channel,
-    };
+    const uint8_t channel[3] = { dji->yaw_channel, dji->pitch_channel, dji->roll_channel };
+    // A channel above what the active source carries turns that axis off (below).
     const uint8_t channelCount = sbus ? 16 : MIN(rxRuntimeConfig.channelCount, MAX_SUPPORTED_RC_CHANNEL_COUNT);
 
     // DJI_RC: the receiver holds its last value between frames; every task tick is a sample.

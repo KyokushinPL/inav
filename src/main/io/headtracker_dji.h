@@ -10,12 +10,13 @@
 // PG_HEADTRACKER_CONFIG keeps the layout and version of earlier releases and
 // existing SERIAL/MSP headtracker settings survive a firmware upgrade.
 typedef struct headTrackerDjiConfig_s {
-    uint8_t rc_pitch_channel;       // 1-based RC channel, 0 = axis off
-    uint8_t rc_yaw_channel;
-    uint8_t rc_roll_channel;
-    uint8_t sbus_pitch_channel;     // 1-based SBUS channel, 0 = axis off
-    uint8_t sbus_yaw_channel;
-    uint8_t sbus_roll_channel;
+    // 1-based channel, 0 = axis off. Shared by DJI_RC (receiver channel) and
+    // DJI_SBUS (goggles SBUS channel); only one source is active at a time.
+    // A channel the active source does not carry (above 16 on SBUS, above the
+    // receiver's channel count on RC) turns the axis off.
+    uint8_t pitch_channel;
+    uint8_t yaw_channel;
+    uint8_t roll_channel;
     bool sbus_fast;                 // ON = 200000 (Goggles 3 "SBUS baud fast")
     bool sbus_inverted;             // ON = hardware invert, standard inverted SBUS
 } headTrackerDjiConfig_t;

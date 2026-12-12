@@ -2281,9 +2281,9 @@ This setting limits yaw rotation rate that HEADING_HOLD controller can request f
 
 ---
 
-### headtracker_dji_rc_pitch_channel
+### headtracker_dji_pitch_channel
 
-RC channel for DJI headtracker pitch/tilt (1-based, 0 = off)
+Channel for DJI headtracker pitch/tilt (1-based, 0 = off). Shared by DJI_RC (receiver channel) and DJI_SBUS (goggles SBUS channel, 1-16; a higher value turns the axis off)
 
 | Default | Min | Max |
 | --- | --- | --- |
@@ -2291,23 +2291,13 @@ RC channel for DJI headtracker pitch/tilt (1-based, 0 = off)
 
 ---
 
-### headtracker_dji_rc_roll_channel
+### headtracker_dji_roll_channel
 
-RC channel for DJI headtracker roll (1-based, 0 = off)
+Channel for DJI headtracker roll (1-based, 0 = off). Shared by DJI_RC (receiver channel) and DJI_SBUS (goggles SBUS channel, 1-16; a higher value turns the axis off)
 
 | Default | Min | Max |
 | --- | --- | --- |
 | 16 | 0 | 32 |
-
----
-
-### headtracker_dji_rc_yaw_channel
-
-RC channel for DJI headtracker yaw/pan (1-based, 0 = off)
-
-| Default | Min | Max |
-| --- | --- | --- |
-| 15 | 0 | 32 |
 
 ---
 
@@ -2331,33 +2321,13 @@ DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OF
 
 ---
 
-### headtracker_dji_sbus_pitch_channel
+### headtracker_dji_yaw_channel
 
-SBUS channel for DJI headtracker pitch/tilt (1-based, 0 = off)
-
-| Default | Min | Max |
-| --- | --- | --- |
-| 14 | 0 | 16 |
-
----
-
-### headtracker_dji_sbus_roll_channel
-
-SBUS channel for DJI headtracker roll (1-based, 0 = off)
+Channel for DJI headtracker yaw/pan (1-based, 0 = off). Shared by DJI_RC (receiver channel) and DJI_SBUS (goggles SBUS channel, 1-16; a higher value turns the axis off)
 
 | Default | Min | Max |
 | --- | --- | --- |
-| 16 | 0 | 16 |
-
----
-
-### headtracker_dji_sbus_yaw_channel
-
-SBUS channel for DJI headtracker yaw/pan (1-based, 0 = off)
-
-| Default | Min | Max |
-| --- | --- | --- |
-| 15 | 0 | 16 |
+| 15 | 0 | 32 |
 
 ---
 
