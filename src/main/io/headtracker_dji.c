@@ -71,6 +71,7 @@ typedef struct {
     int32_t zero;       // recenter reference
     int16_t lastRaw;
     int16_t output;     // what the servos and the gimbal see
+    uint8_t channel;    // the channel that angle and zero were measured on
     bool started;
     bool recentering;   // a recenter whose output has not had a new sample since
 } djiAxis_t;
@@ -214,9 +215,10 @@ static void djiTrackAxis(djiAxis_t *a, int16_t raw, bool setZero, bool newSample
         }
         a->angle = constrain(a->angle + step, -DJI_HT_ANGLE_LIMIT, DJI_HT_ANGLE_LIMIT);
     } else {
+        // Output is left as it is: neutral after an off axis or at boot, or where a
+        // remapped axis was, so the step limit below carries it to the new pose.
         a->angle = raw;
         a->zero = 0;
-        a->output = 0;
         a->started = true;
     }
     a->lastRaw = raw;
@@ -257,6 +259,12 @@ static void djiProcess(headTrackerDevice_t *dev, timeUs_t now)
     prevRecenter = recenter;
 
     for (int i = 0; i < 3; i++) {
+        if (axes[i].channel != channel[i]) {
+            // Another channel is another measurement: never unwrap across the two.
+            axes[i].channel = channel[i];
+            axes[i].started = false;
+            axes[i].recentering = false;
+        }
         if (channel[i] == 0 || channel[i] > channelCount) {
             axes[i].started = false;    // axis off: exactly neutral, starts fresh when on again
             axes[i].output = 0;
