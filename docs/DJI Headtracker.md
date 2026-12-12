@@ -92,7 +92,7 @@ The `SBUS` type has only been tested with DJI Goggles 3 / N3 through the DJI O4 
 * The full 1000 - 2000 µs span is one full turn of the head, and 1000 and 2000 µs are the same angle. When a value jumps by more than half the span between frames, INAV takes it as the short way round across the end, not as a fast move the other way. A tracker that covers a smaller angle over the span still works: raise `headtracker_*_ratio` for more servo travel.
 
 **Frame rate and signal loss**
-* INAV reads the head tracker 50 times a second and uses the newest frame each time. A tracker that sends at least 50 frames per second gives the smoothest movement.
+* INAV reads the head tracker 50 times a second. Each read takes the first valid frame that arrived since the previous read; later frames in the same interval are skipped. A tracker that sends at least 50 frames per second gives the smoothest movement. A faster tracker works too, and the frame used is then at most one read interval (20 ms) old.
 * No valid frame for 100 ms counts as signal loss. The outputs go to neutral, and when frames return they start from neutral and move to the head position at the normal rate.
 * Failsafe flag (flags bit 3) set: the outputs go to neutral, even for a single flagged frame, and restart from neutral on the next frame without it.
 * Frame-lost flag (flags bit 2) set: tracking continues, but a flagged frame moves the output only if a mapped channel changed. A tracker that repeats its last values while the link is lost then holds the camera still.
