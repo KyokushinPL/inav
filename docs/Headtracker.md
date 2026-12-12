@@ -5,9 +5,9 @@ INAV can use the head tracking of DJI Goggles 3 and Goggles N3 to move a camera 
 * `SBUS`: the head position arrives as a second SBUS stream from the air unit, on its own UART. Use it when you fly with another radio link, such as ELRS. The receiver stays on its own UART and is not changed.
 * `DJI_RC`: the head position arrives as normal RC channels, on the same link as the sticks. Use it with the DJI FPV Remote Controller 3, where the air unit is the receiver.
 
-Only one headtracker type is active at a time. Both types produce the same pan, tilt and roll outputs and both use the [HEADTRACKER RECENTER](#headtracker-recenter-mode) mode.
+Only one headtracker type is active at a time. Both types produce the same pan, tilt and roll outputs and both use the [HEADTRACKER RECENTER](#headtracker-recenter-mode) mode. The screenshots and CLI blocks in this guide are examples.
 
-![Headtracker type selector](assets/images/headtracker-type.png)
+![Example: Headtracker type selector](assets/images/headtracker-type.png)
 
 # Outputs
 
@@ -41,16 +41,16 @@ The DJI SBUS link is 8E2 and inverted. Its speed is set in the goggles under Set
 
 1. In the Ports tab, select `SBUS Headtracker` in the Peripherals column of a free hardware UART. Leave every other function on that UART off. The baud rate shown is not used: the speed comes from `headtracker_sbus_mode`.
 
-   ![Ports tab with SBUS Headtracker on UART1](assets/images/headtracker-ports.png)
+   ![Example: Ports tab with SBUS Headtracker on UART1](assets/images/headtracker-ports.png)
 
 2. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `SBUS`. Set **Head tracker SBUS mode** to the same speed as the goggles: `STANDARD` or `FAST`. Use `STANDARD_INVERTED` or `FAST_INVERTED` only if your hardware needs it (see below).
 
-   ![Headtracker section with SBUS](assets/images/headtracker-config-sbus.png)
+   ![Example: Headtracker section with SBUS](assets/images/headtracker-config-sbus.png)
 
 3. In the Modes tab, assign `HEADTRACKER RECENTER` to a switch or button.
 4. Add mixer rules with the `Head Tracker` inputs, or assign `GIMBAL HEADTRACKER` for a serial gimbal.
 
-CLI. Run `serial` first and pick a hardware UART that has no function yet. Enter `serial N HEADTRACKER_SBUS` with `N` the index of that UART (`0` is UART1). It replaces every function on that port, so never use it on the UART of your receiver. Then paste:
+CLI. Run `serial` first and pick a hardware UART that has no function yet. Enter `serial N HEADTRACKER_SBUS` with `N` the index of that UART (`0` is UART1). It replaces every function on that port, so never use it on the UART of your receiver. Then paste, for example:
 
 ```
 set headtracker_type = SBUS
@@ -80,12 +80,12 @@ Use this with the DJI FPV Remote Controller 3. The receiver is the air unit, nor
 1. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `DJI_RC`.
 2. Check the pitch, yaw and roll channel numbers. In the Receiver tab, the three channels should move with your head.
 
-   ![Headtracker section with DJI_RC](assets/images/headtracker-config-rc.png)
+   ![Example: Headtracker section with DJI_RC](assets/images/headtracker-config-rc.png)
 
 3. In the Modes tab, assign `HEADTRACKER RECENTER` to a switch or button.
 4. Add mixer rules with the `Head Tracker` inputs, or assign `GIMBAL HEADTRACKER` for a serial gimbal.
 
-CLI:
+CLI, for example:
 
 ```
 set headtracker_type = DJI_RC
@@ -101,7 +101,7 @@ The mode is listed in the Modes tab when `headtracker_type` is `SBUS` or `DJI_RC
 
 Every change of the mode, on and off, stores the current head position as the new zero. Movement after that is relative to this zero. A momentary button or a spring loaded switch works well: one press recenters, and the release recenters again at the same position.
 
-![HEADTRACKER RECENTER in the Modes tab](assets/images/headtracker-modes-recenter.png)
+![Example: HEADTRACKER RECENTER in the Modes tab](assets/images/headtracker-modes-recenter.png)
 
 A recenter made while the signal is lost is applied when the signal returns.
 
