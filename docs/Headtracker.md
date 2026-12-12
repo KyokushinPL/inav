@@ -54,14 +54,13 @@ The DJI SBUS link is 8E2 and inverted. Its speed is set in the goggles under Set
 3. In the Modes tab, assign `HEADTRACKER RECENTER` to a switch or button.
 4. Add mixer rules with the `Head Tracker` inputs, or assign `GIMBAL HEADTRACKER` for a serial gimbal.
 
-CLI. Run `serial` first and pick a hardware UART that has no function yet. In each line it prints, the number right after `serial` is the port index (`0` is UART1). Type `serial` followed by that index and `HEADTRACKER_SBUS`. This replaces every function on that port, so never use it on the UART of your receiver. Then set the rest:
+CLI. Run `serial` first and pick a hardware UART that has no function yet. In each line it prints, the number right after `serial` is the port index (`0` is UART1). Type `serial` followed by that index and `HEADTRACKER_SBUS`. This replaces every function on that port, so never use it on the UART of your receiver. Then set `headtracker_sbus_mode` to the same speed as the goggles, `STANDARD` or `FAST` (for example `set headtracker_sbus_mode = STANDARD`), and set the rest:
 
 ```
 set headtracker_type = SBUS
 set headtracker_pitch_channel = 14
 set headtracker_yaw_channel = 15
 set headtracker_roll_channel = 16
-set headtracker_sbus_mode = FAST
 save
 ```
 
