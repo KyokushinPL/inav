@@ -174,12 +174,9 @@ static bool htSbusAgeOk(timeUs_t now)
 // since the last call, so the output restarts from neutral even if the task missed it.
 static bool htSbusTakeFrame(const uint8_t channel[3], bool *newSample)
 {
-    const uint8_t failsafeFrames = sbusRx.failsafeFrames;
-    const bool failsafeSince = failsafeFrames != sbusFailsafeFramesSeen;
-    bool restart = failsafeSince;
-    sbusFailsafeFramesSeen = failsafeFrames;
+    bool restart = false;
     if (sbusRx.frameDone) {
-        restart = restart || !sbusAlive || !htSbusAgeOk(sbusRx.frameUs);
+        restart = !sbusAlive || !htSbusAgeOk(sbusRx.frameUs);
         *newSample = sampleNeeded || !(sbusRx.frame[HT_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
             if (channel[i] >= 1 && channel[i] <= 16
@@ -192,10 +189,13 @@ static bool htSbusTakeFrame(const uint8_t channel[3], bool *newSample)
         sbusRx.frameDone = false;
         sbusAlive = true;
     }
-    // Read the clock after the mailbox. Once stale, or after a failsafe frame (the mailbox
-    // may hold a frame from before it), only a newer frame revives the link.
+    // Read the failsafe count and the clock after the mailbox. Once stale, or after a failsafe
+    // frame (the mailbox may hold a frame from before it), only a newer frame revives the link.
+    const uint8_t failsafeFrames = sbusRx.failsafeFrames;
+    const bool failsafeSince = failsafeFrames != sbusFailsafeFramesSeen;
+    sbusFailsafeFramesSeen = failsafeFrames;
     sbusAlive = sbusAlive && !failsafeSince && htSbusAgeOk(micros());
-    return restart;
+    return restart || failsafeSince;
 }
 
 static bool htLinkOk(void)
