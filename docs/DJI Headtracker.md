@@ -2,8 +2,8 @@
 
 INAV can use the head tracking of DJI Goggles 3 and Goggles N3 to move a camera gimbal or any servo. The goggles send the head position through the DJI O4 air unit. INAV reads it in one of two ways, selected with `headtracker_type`:
 
-* `DJI_RC`: the head position arrives as normal RC channels, on the same link as the sticks. Use it with the DJI FPV Remote Controller 3, where the air unit is the receiver.
 * `DJI_SBUS`: the head position arrives as a second SBUS stream from the air unit, on its own UART. Use it when you fly with another radio link, such as ELRS. The receiver stays on its own UART and is not changed.
+* `DJI_RC`: the head position arrives as normal RC channels, on the same link as the sticks. Use it with the DJI FPV Remote Controller 3, where the air unit is the receiver.
 
 Only one headtracker type is active at a time. Both types produce the same pan, tilt and roll outputs and both use the [HEADTRACKER RECENTER](#headtracker-recenter-mode) mode.
 
@@ -23,8 +23,8 @@ The output moves at most a fixed step per new sample, so a sudden jump in the in
 # Safety
 
 * **Loss of signal.** The outputs go to neutral (servo center) when the head position cannot be trusted:
-  * `DJI_RC`: the receiver reports no signal, the flight channels are invalid, or failsafe is active.
   * `DJI_SBUS`: no SBUS frame for 100 ms, or the air unit flags failsafe.
+  * `DJI_RC`: the receiver reports no signal, the flight channels are invalid, or failsafe is active.
 
   When the signal returns, the output starts from neutral and moves to the head position at the normal rate.
 * **Channel 0 turns an axis off.** An axis with channel 0, or with a channel above the number of channels the link provides (16 for `DJI_SBUS`, the receiver's channel count for `DJI_RC`), stays exactly at neutral.
@@ -32,28 +32,6 @@ The output moves at most a fixed step per new sample, so a sudden jump in the in
 * **DJI_SBUS uses only the UART you assign.** The firmware does not claim a port by itself. The port must be a hardware UART with no other function. The `serial` CLI command refuses any other port.
 
 Always check the direction and the end points of every servo that the headtracker drives on the bench, with the propeller removed, before flight.
-
-# Setup with DJI_RC
-
-Use this with the DJI FPV Remote Controller 3. The receiver is the air unit, normally connected as SBUS from its HD connector and set up like any other receiver (see [Rx](Rx.md)). By default, pitch, yaw and roll of the head come in on channels 14, 15 and 16.
-
-1. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `DJI_RC`.
-2. Check the pitch, yaw and roll channel numbers. In the Receiver tab, the three channels should move with your head.
-
-   ![Headtracker section with DJI_RC](assets/images/dji-headtracker-config-rc.png)
-
-3. In the Modes tab, assign `HEADTRACKER RECENTER` to a switch or button.
-4. Add mixer rules with the `Head Tracker` inputs, or assign `GIMBAL HEADTRACKER` for a serial gimbal.
-
-CLI:
-
-```
-set headtracker_type = DJI_RC
-set headtracker_dji_pitch_channel = 14
-set headtracker_dji_yaw_channel = 15
-set headtracker_dji_roll_channel = 16
-save
-```
 
 # Setup with DJI_SBUS
 
@@ -93,9 +71,31 @@ save
 * `DJI_SBUS` must be the only function on that UART, and only one UART can have it.
 * The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART, and RP2350 flight controllers on UART1 and UART2. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_dji_sbus_inverted = ON`. This works the same way as `serialrx_inverted` for an SBUS receiver.
 
+# Setup with DJI_RC
+
+Use this with the DJI FPV Remote Controller 3. The receiver is the air unit, normally connected as SBUS from its HD connector and set up like any other receiver (see [Rx](Rx.md)). By default, pitch, yaw and roll of the head come in on channels 14, 15 and 16.
+
+1. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `DJI_RC`.
+2. Check the pitch, yaw and roll channel numbers. In the Receiver tab, the three channels should move with your head.
+
+   ![Headtracker section with DJI_RC](assets/images/dji-headtracker-config-rc.png)
+
+3. In the Modes tab, assign `HEADTRACKER RECENTER` to a switch or button.
+4. Add mixer rules with the `Head Tracker` inputs, or assign `GIMBAL HEADTRACKER` for a serial gimbal.
+
+CLI:
+
+```
+set headtracker_type = DJI_RC
+set headtracker_dji_pitch_channel = 14
+set headtracker_dji_yaw_channel = 15
+set headtracker_dji_roll_channel = 16
+save
+```
+
 # HEADTRACKER RECENTER mode
 
-The mode is listed in the Modes tab when `headtracker_type` is `DJI_RC` or `DJI_SBUS`.
+The mode is listed in the Modes tab when `headtracker_type` is `DJI_SBUS` or `DJI_RC`.
 
 Every change of the mode, on and off, stores the current head position as the new zero. Movement after that is relative to this zero. A momentary button or a spring loaded switch works well: one press recenters, and the release recenters again at the same position.
 
@@ -105,7 +105,7 @@ A recenter made while the signal is lost is applied when the signal returns.
 
 # Settings
 
-The three channel settings are shared by `DJI_RC` and `DJI_SBUS`: they are receiver channels with `DJI_RC` and goggles SBUS channels with `DJI_SBUS`.
+The three channel settings are shared by `DJI_SBUS` and `DJI_RC`: they are goggles SBUS channels with `DJI_SBUS` and receiver channels with `DJI_RC`.
 
 | Setting | Default | Range | Description |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ See [Settings](Settings.md) for the full list.
 
 # Troubleshooting
 
-* **`HEADTRACKER RECENTER` is not in the Modes tab.** Set `headtracker_type` to `DJI_RC` or `DJI_SBUS`, save and reconnect.
+* **`HEADTRACKER RECENTER` is not in the Modes tab.** Set `headtracker_type` to `DJI_SBUS` or `DJI_RC`, save and reconnect.
 * **DJI_SBUS: the outputs stay at center.** Check that `DJI_SBUS` is on the UART that the air unit is wired to, that the wire goes to RX, that `headtracker_dji_sbus_baud` matches the goggles (Standard or Fast), and the inverter note above. Set `debug_mode = HEADTRACKER` and watch the debug values in the Sensors tab or a blackbox log: values 0 to 2 are pan, tilt and roll, value 3 is the SBUS flags byte.
 * **`DJI_SBUS needs its own hardware UART with an RX pin and 8E2` in the CLI.** The port has another function, is a software serial port, has no RX pin on your board, or cannot do 8E2. Pick another UART.
 * **An axis moves the wrong way.** Use a negative weight in the mixer rule, or reverse it in the gimbal.
