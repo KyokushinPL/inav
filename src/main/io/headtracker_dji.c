@@ -50,10 +50,7 @@
 
 #include "settings_generated.h"
 
-// Version 1: the separate RC and SBUS channel settings became one shared set.
-// Version 2: sbus_inverted takes the meaning of serialrx_inverted (OFF = standard
-// inverted SBUS), so a value stored with the old meaning is reset, not flipped.
-PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 2);
+PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 0);
 
 PG_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig,
     .pitch_channel = SETTING_HEADTRACKER_DJI_PITCH_CHANNEL_DEFAULT,

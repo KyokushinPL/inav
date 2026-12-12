@@ -2314,7 +2314,7 @@ DJI headtracker SBUS speed, as set in the goggles (Control > Protocol). STANDARD
 
 ### headtracker_dji_sbus_inverted
 
-Reverse the inversion of the DJI headtracker SBUS signal, like serialrx_inverted. OFF = standard (inverted) SBUS from the air unit. ON = a signal that is already non-inverted, for example through an external inverter. F4 and AT32 boards need a board inverter on that UART for OFF (F7/H7 invert internally)
+Reverse the inversion of the DJI headtracker SBUS signal, like serialrx_inverted. OFF = standard (inverted) SBUS from the air unit. ON = a signal that is already non-inverted, for example through an external inverter. F4 and AT32 boards need a board inverter on that UART for OFF (F7, H7 and RP2350 UART1/UART2 invert internally)
 
 | Default | Min | Max |
 | --- | --- | --- |

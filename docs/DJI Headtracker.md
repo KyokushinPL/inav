@@ -91,7 +91,7 @@ save
 
 * A hardware UART, `UART1` to `UART8`. Software serial is not supported. On RP2350 boards, `UART3` and `UART4` cannot be used, as they do not support 8E2.
 * `DJI_SBUS` must be the only function on that UART, and only one UART can have it.
-* The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_dji_sbus_inverted = ON`. This works the same way as `serialrx_inverted` for an SBUS receiver.
+* The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART, and RP2350 flight controllers on UART1 and UART2. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_dji_sbus_inverted = ON`. This works the same way as `serialrx_inverted` for an SBUS receiver.
 
 # HEADTRACKER RECENTER mode
 
