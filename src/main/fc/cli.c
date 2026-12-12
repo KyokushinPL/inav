@@ -957,7 +957,7 @@ static void cliSerial(char *cmdline)
 
 #ifdef USE_HEADTRACKER
     if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !djiSbusIsPortUsable(&portConfig)) {
-        cliPrintErrorLinef("DJI_SBUS needs its own hardware UART with 8E2");
+        cliPrintErrorLinef("DJI_SBUS needs its own hardware UART with an RX pin and 8E2");
         return;
     }
 #endif

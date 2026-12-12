@@ -41,6 +41,11 @@
 #include "common/utils.h"
 #include "config/parameter_group_ids.h"
 #include "drivers/headtracker_common.h"
+#include "drivers/io.h"
+#include "drivers/serial.h"
+#if !defined(SITL_BUILD)
+#include "drivers/serial_uart.h"
+#endif
 #include "drivers/time.h"
 #include "fc/rc_modes.h"
 #include "flight/failsafe.h"
@@ -322,8 +327,19 @@ bool djiSbusIsPortUsable(const serialPortConfig_t *port)
         return false;
     }
 #endif
-    return port->functionMask == FUNCTION_HEADTRACKER_SBUS
-        && port->identifier >= SERIAL_PORT_USART1 && port->identifier <= SERIAL_PORT_USART8;
+    if (port->functionMask != FUNCTION_HEADTRACKER_SBUS
+        || port->identifier < SERIAL_PORT_USART1 || port->identifier > SERIAL_PORT_USART8) {
+        return false;
+    }
+#if !defined(SITL_BUILD)
+    // A UART that the board wires for TX only can never receive the goggles.
+    serialPortPins_t pins;
+    uartGetPortPins((UARTDevice_e)(UARTDEV_1 + (port->identifier - SERIAL_PORT_USART1)), &pins);
+    if (pins.rxPin == IO_TAG(NONE)) {
+        return false;
+    }
+#endif
+    return true;
 }
 
 void djiSbusPrepareSerialConfig(void)
