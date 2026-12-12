@@ -43,7 +43,7 @@ The DJI SBUS link is 8E2 and inverted. Its speed is set in the goggles under Set
 
 1. In the Ports tab, select `SBUS Headtracker` in the Peripherals column of a free hardware UART. Leave every other function on that UART off. The baud rate shown is not used: the speed comes from `headtracker_sbus_mode`.
 
-   ![Ports tab with SBUS Headtracker on UART1](assets/images/dji-headtracker-ports.png)
+   ![Ports tab with SBUS Headtracker on UART3](assets/images/dji-headtracker-ports.png)
 
 2. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `SBUS`. Set **Head tracker SBUS mode** to the same speed as the goggles: `STANDARD` or `FAST`. Use `STANDARD_INVERTED` or `FAST_INVERTED` only if your hardware needs it (see below).
 
