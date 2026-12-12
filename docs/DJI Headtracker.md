@@ -28,6 +28,8 @@ The output moves at most a fixed step per new sample, so a sudden jump in the in
   * `SBUS`: no SBUS frame for 100 ms, or the air unit flags failsafe.
   * `DJI_RC`: the receiver reports no signal, the flight channels are invalid, or failsafe is active.
 
+  The `Head Tracker` mixer inputs go to 0. A serial gimbal set to `GIMBAL HEADTRACKER` goes to its center plus `gimbal_pan_trim`, `gimbal_tilt_trim` and `gimbal_roll_trim`, so with a nonzero trim it holds that trimmed position instead of exact center.
+
   When the signal returns, the output starts from neutral and moves to the head position at the normal rate.
 * **Channel 0 turns an axis off.** An axis with channel 0, or with a channel above the number of channels the link provides (16 for `SBUS`, the receiver's channel count for `DJI_RC`), stays exactly at neutral.
 * **Nothing else is changed.** The headtracker only feeds the mixer inputs and the serial gimbal listed above. It does not take over motor or servo outputs on its own: a servo moves only if you add a mixer rule for it.
@@ -93,7 +95,7 @@ The `SBUS` type has only been tested with DJI Goggles 3 / N3 through the DJI O4 
 
 **Frame rate and signal loss**
 * INAV reads the head tracker 50 times a second. Each read takes the first valid frame that arrived since the previous read; later frames in the same interval are skipped. A tracker that sends at least 50 frames per second gives the smoothest movement. A faster tracker works too, and the frame used is then at most one read interval (20 ms) old.
-* No valid frame for 100 ms counts as signal loss. The outputs go to neutral. When frames return, the first frame only restarts tracking and the outputs stay at neutral for that read; from the next frame on they move to the head position at the normal rate.
+* No valid frame for 100 ms counts as signal loss. The outputs go to neutral (a serial gimbal to its trim, see Safety). When frames return, the first frame only restarts tracking and the outputs stay at neutral for that read; from the next frame on they move to the head position at the normal rate.
 * Failsafe flag (flags bit 3) set: the outputs go to neutral, even for a single flagged frame. The first frame without it only restarts tracking; the outputs move again from the frame after it.
 * Frame-lost flag (flags bit 2) set: tracking continues, but a flagged frame moves the output only if a mapped channel changed. A tracker that repeats its last values while the link is lost then holds the camera still.
 * The digital channel bits (flags bits 0 and 1) are ignored.
