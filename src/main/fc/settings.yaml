@@ -215,9 +215,9 @@ tables:
   - name: headtracker_dev_type
     values: ["NONE", "SERIAL", "MSP", "DJI_RC", "DJI_SBUS"]
     enum: headTrackerDevType_e
-  - name: headtracker_dji_sbus_baud
-    values: ["STANDARD", "FAST"]
-    enum: djiSbusBaud_e
+  - name: headtracker_dji_sbus_mode
+    values: ["STANDARD", "FAST", "STANDARD_INVERTED", "FAST_INVERTED"]
+    enum: djiSbusMode_e
   - name: mavlink_radio_type
     values: ["GENERIC", "ELRS", "SIK", "MLRS"]
     enum: mavlinkRadio_e
@@ -4833,17 +4833,12 @@ groups:
       field: roll_channel
       min: 0
       max: 32
-    - name: headtracker_dji_sbus_baud
-      description: "DJI headtracker SBUS speed, as set in the goggles (Control > Protocol). STANDARD = 100000 baud, FAST = 200000 baud"
+    - name: headtracker_dji_sbus_mode
+      description: "DJI headtracker SBUS speed and signal. STANDARD = 100000 baud, FAST = 200000 baud, as set in the goggles (Control > Protocol), for the standard (inverted) SBUS signal of the air unit. F4 and AT32 boards need a board inverter on that UART for it (F7, H7 and RP2350 UART1/UART2 invert internally). STANDARD_INVERTED and FAST_INVERTED reverse the inversion, like serialrx_inverted: for a signal that is already non-inverted, for example through an external inverter"
       default_value: "FAST"
-      field: sbus_baud
-      table: headtracker_dji_sbus_baud
+      field: sbus_mode
+      table: headtracker_dji_sbus_mode
       type: uint8_t
-    - name: headtracker_dji_sbus_inverted
-      description: "Reverse the inversion of the DJI headtracker SBUS signal, like serialrx_inverted. OFF = standard (inverted) SBUS from the air unit. ON = a signal that is already non-inverted, for example through an external inverter. F4 and AT32 boards need a board inverter on that UART for OFF (F7, H7 and RP2350 UART1/UART2 invert internally)"
-      type: bool
-      default_value: OFF
-      field: sbus_inverted
   - name: PG_GEOZONE_CONFIG
     type: geozone_config_t
     headers: ["navigation/navigation.h"]

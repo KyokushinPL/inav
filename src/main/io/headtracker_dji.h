@@ -9,11 +9,17 @@
 // DJI headtracker settings. A parameter group of its own, so that
 // PG_HEADTRACKER_CONFIG keeps the layout and version of earlier releases and
 // existing SERIAL/MSP headtracker settings survive a firmware upgrade.
-// Values of headtracker_dji_sbus_baud, named as in the goggles menu.
+// Values of headtracker_dji_sbus_mode. STANDARD and FAST are the speeds in the
+// goggles menu (100000 and 200000 baud). _INVERTED works like serialrx_inverted:
+// it is for a signal that is already non-inverted, for example after an external
+// inverter. Bit 0 is the speed and bit 1 the inversion, so an older test build's
+// speed byte (0 = STANDARD, 1 = FAST) reads as the same speed.
 typedef enum {
-    DJI_SBUS_BAUD_STANDARD = 0,     // 100000
-    DJI_SBUS_BAUD_FAST = 1,         // 200000
-} djiSbusBaud_e;
+    DJI_SBUS_MODE_STANDARD = 0,
+    DJI_SBUS_MODE_FAST = 1,
+    DJI_SBUS_MODE_STANDARD_INVERTED = 2,
+    DJI_SBUS_MODE_FAST_INVERTED = 3,
+} djiSbusMode_e;
 
 typedef struct headTrackerDjiConfig_s {
     // 1-based channel, 0 = axis off. Shared by DJI_RC (receiver channel) and
@@ -23,8 +29,7 @@ typedef struct headTrackerDjiConfig_s {
     uint8_t pitch_channel;
     uint8_t yaw_channel;
     uint8_t roll_channel;
-    uint8_t sbus_baud;              // djiSbusBaud_e
-    bool sbus_inverted;             // as serialrx_inverted: OFF = standard (inverted) SBUS, ON = non-inverted signal
+    uint8_t sbus_mode;              // djiSbusMode_e
 } headTrackerDjiConfig_t;
 
 #ifdef USE_HEADTRACKER
