@@ -16,7 +16,7 @@ With a ratio of 1, a head turn of ±180° reaches the ends of travel. Raise `hea
 
 # Safety
 
-* **Signal loss** puts the outputs at neutral: for `SBUS`, no frame for 100 ms or a failsafe flag; for `DJI_RC`, no receiver signal, invalid flight channels or failsafe. A serial gimbal goes to its center plus `gimbal_*_trim`. When the signal returns, the output moves back to the head position at the normal rate.
+* **Signal loss** puts the outputs at neutral: for `SBUS`, no frame for 100 ms or a failsafe flag; for `DJI_RC`, no receiver signal, invalid flight channels or failsafe. A serial gimbal goes to its center plus `gimbal_*_trim`, so with a nonzero trim it jumps by the trim when tracking stops or returns. When the signal returns, the output moves back to the head position at the normal rate.
 * **Channel 0** (or a channel the link doesn't have) keeps that axis at neutral.
 * **Nothing else is taken over.** A servo moves only through a mixer rule you add.
 * **Check every servo's direction and end points on the bench, propeller off, before flight.**
