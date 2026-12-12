@@ -58,7 +58,7 @@ Untested, but should work if the tracker sends:
 
 * Standard SBUS: 8E2, 100000 baud (`STANDARD`) or 200000 baud (`FAST`), inverted (or non-inverted with an `_INVERTED` mode).
 * 25-byte frames: `0x0F`, 16 channels of 11 bits, flags byte, end byte `0x00`, `0x04`, `0x08`, `0x14`, `0x24` or `0x34`. At least 4 byte times of silence between frames.
-* Head angles on any of channels 1 to 16. Center is 1500 µs (raw 992). The full 1000 - 2000 µs span is one full turn; INAV takes a jump of more than half the span as crossing that end. A tracker with a smaller range works too: raise the ratio.
+* Head angles on any of channels 1 to 16. Center is 1500 µs (raw 992). The full 1000 - 2000 µs span is one full turn; INAV takes a jump of more than half the span as crossing that end. A tracker that covers a smaller angle must stop at its ends, not wrap; then raise the ratio for more travel.
 * At least 50 frames per second for smooth movement.
 * Failsafe flag (bit 3) puts the outputs at neutral. Frame-lost flag (bit 2): repeated values hold the camera still.
 
