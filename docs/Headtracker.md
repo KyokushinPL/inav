@@ -1,4 +1,4 @@
-# DJI Headtracker
+# Head tracking: SBUS and DJI_RC
 
 INAV can use the head tracking of DJI Goggles 3 and Goggles N3 to move a camera gimbal or any servo. The goggles send the head position through the DJI O4 air unit. INAV reads it in one of two ways, selected with `headtracker_type`:
 
