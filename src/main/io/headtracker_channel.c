@@ -360,7 +360,7 @@ void channelHeadTrackerInit(void)
         // Any other value runs as STANDARD: standard speed, standard (inverted) SBUS.
         const bool fast = chCfg->sbus_mode == HEADTRACKER_SBUS_MODE_FAST || chCfg->sbus_mode == HEADTRACKER_SBUS_MODE_FAST_INVERTED;
         const bool inverted = chCfg->sbus_mode == HEADTRACKER_SBUS_MODE_STANDARD_INVERTED || chCfg->sbus_mode == HEADTRACKER_SBUS_MODE_FAST_INVERTED;
-        sbusRx.gapUs = fast ? 240 : 480;    // 4 byte times
+        sbusRx.gapUs = fast ? 480 : 960;    // 8 byte times: a FIFO UART delivers bytes in groups of 4
         if (!port || !sbusHeadTrackerIsPortUsable(port) || !openSerialPort(port->identifier, FUNCTION_HEADTRACKER_SBUS,
                 htSbusReceive, NULL, fast ? SBUS_BAUDRATE_FAST : SBUS_BAUDRATE, MODE_RX,
                 SBUS_PORT_OPTIONS | (inverted ? 0 : SERIAL_INVERTED))) {   // as rx/sbus.c
