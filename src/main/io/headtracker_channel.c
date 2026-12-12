@@ -219,9 +219,10 @@ static void htTrackAxis(htAxis_t *a, int16_t raw, bool setZero, bool newSample)
         }
         a->angle = constrain(a->angle + step, -HT_ANGLE_LIMIT, HT_ANGLE_LIMIT);
     } else {
-        // Output is left as it is: neutral after an off axis or at boot, or where a
-        // remapped axis was, so the step limit below carries it to the new pose.
-        a->angle = raw;
+        // Output is left as it is: neutral after an off axis, a pause or at boot, or where a
+        // remapped axis was, so the step limit below carries it to the new pose. The center is
+        // kept; the head may have turned any way meanwhile, so take the short way from it.
+        a->angle = ((raw - a->lastRaw + a->angle) % HT_CIRCLE + HT_CIRCLE * 3 / 2) % HT_CIRCLE - HT_CIRCLE / 2;
         a->started = true;
     }
     a->lastRaw = raw;
@@ -265,15 +266,13 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         if (axes[i].channel != channel[i]) {
             // Another channel is another measurement: never unwrap across the two.
             axes[i].channel = channel[i];
+            axes[i].angle = axes[i].lastRaw;    // starts at the channel's own center
             axes[i].started = false;
             axes[i].recentering = false;
         }
-        if (channel[i] == 0 || channel[i] > channelCount) {
-            axes[i].started = false;    // axis off: exactly neutral, starts fresh when on again
+        if (channel[i] == 0 || channel[i] > channelCount || !htValid) {
+            axes[i].started = false;    // off or paused: exactly neutral until the next sample
             axes[i].output = 0;
-            axes[i].recentering = false;
-        } else if (!htValid) {
-            axes[i].output = 0;         // paused: keep the angle, restart the output from neutral
             axes[i].recentering = false;
         } else {
             const int16_t raw = sbus ? htSbusAngle(sbusFrame, channel[i]) : htAngle(rxGetChannelValue(channel[i] - 1));
