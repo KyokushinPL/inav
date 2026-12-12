@@ -179,6 +179,9 @@ static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
     bool restart = failsafeSince;
     sbusFailsafeFramesSeen = failsafeFrames;
     if (sbusRx.frameDone) {
+        // Compiler barriers: the frame is read only after frameDone is seen set,
+        // and completely before frameDone is cleared and the ISR may refill it.
+        __asm__ volatile("" ::: "memory");
         restart = restart || !sbusAlive || !djiSbusAgeOk(sbusRx.frameUs);
         *newSample = sampleNeeded || !(sbusRx.frame[DJI_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
@@ -189,6 +192,7 @@ static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
         }
         memcpy(sbusFrame, sbusRx.frame, SBUS_FRAME_SIZE);
         sbusFrameUs = sbusRx.frameUs;
+        __asm__ volatile("" ::: "memory");
         sbusRx.frameDone = false;
         sbusAlive = true;
     }
