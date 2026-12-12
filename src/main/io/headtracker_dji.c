@@ -20,8 +20,10 @@
  *   DJI_RC   reads three receiver channels (DJI RC FPV3, ELRS or any receiver).
  *   DJI_SBUS reads the O4 air unit's SBUS output on a hardware UART that the user
  *            assigns with "serial N DJI_SBUS" (function bit 30). RX only.
- *            Inverted SBUS needs a UART that can invert RX: built in on F7/H7,
- *            on F4/AT32 only with a board inverter on that UART.
+ *            Standard (inverted) SBUS needs a UART that can invert RX: built in
+ *            on F7/H7, on F4/AT32 only with a board inverter on that UART.
+ *            headtracker_dji_sbus_inverted works like serialrx_inverted: OFF is
+ *            standard SBUS, ON is for a signal that is already non-inverted.
  * Yaw, pitch and roll become pan, tilt and roll in -2048..2047, read by the servo
  * mixer (INPUT_HEADTRACKER_*) and the serial gimbal like the other headtrackers.
  */
@@ -49,13 +51,15 @@
 #include "settings_generated.h"
 
 // Version 1: the separate RC and SBUS channel settings became one shared set.
-PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 1);
+// Version 2: sbus_inverted takes the meaning of serialrx_inverted (OFF = standard
+// inverted SBUS), so a value stored with the old meaning is reset, not flipped.
+PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 2);
 
 PG_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig,
     .pitch_channel = SETTING_HEADTRACKER_DJI_PITCH_CHANNEL_DEFAULT,
     .yaw_channel = SETTING_HEADTRACKER_DJI_YAW_CHANNEL_DEFAULT,
     .roll_channel = SETTING_HEADTRACKER_DJI_ROLL_CHANNEL_DEFAULT,
-    .sbus_fast = SETTING_HEADTRACKER_DJI_SBUS_FAST_DEFAULT,
+    .sbus_baud = SETTING_HEADTRACKER_DJI_SBUS_BAUD_DEFAULT,
     .sbus_inverted = SETTING_HEADTRACKER_DJI_SBUS_INVERTED_DEFAULT,
 );
 
@@ -334,10 +338,12 @@ void djiHeadTrackerInit(void)
     if (cfg->devType == HEADTRACKER_DJI_SBUS) {
         // Only the UART the user assigned to function 30. Nothing is claimed here.
         const serialPortConfig_t *port = findSerialPortConfig(FUNCTION_HEADTRACKER_SBUS);
-        sbusRx.gapUs = dji->sbus_fast ? 240 : 480;    // 4 byte times
+        // Anything but FAST runs at the standard SBUS speed.
+        const bool fast = dji->sbus_baud == DJI_SBUS_BAUD_FAST;
+        sbusRx.gapUs = fast ? 240 : 480;    // 4 byte times
         if (!port || !djiSbusIsPortUsable(port) || !openSerialPort(port->identifier, FUNCTION_HEADTRACKER_SBUS,
-                djiSbusReceive, NULL, dji->sbus_fast ? SBUS_BAUDRATE_FAST : SBUS_BAUDRATE, MODE_RX,
-                SBUS_PORT_OPTIONS | (dji->sbus_inverted ? SERIAL_INVERTED : 0))) {
+                djiSbusReceive, NULL, fast ? SBUS_BAUDRATE_FAST : SBUS_BAUDRATE, MODE_RX,
+                SBUS_PORT_OPTIONS | (dji->sbus_inverted ? 0 : SERIAL_INVERTED))) {   // as rx/sbus.c
             return;
         }
     } else if (cfg->devType != HEADTRACKER_DJI_RC) {

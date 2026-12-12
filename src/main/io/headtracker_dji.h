@@ -9,6 +9,12 @@
 // DJI headtracker settings. A parameter group of its own, so that
 // PG_HEADTRACKER_CONFIG keeps the layout and version of earlier releases and
 // existing SERIAL/MSP headtracker settings survive a firmware upgrade.
+// Values of headtracker_dji_sbus_baud, named as in the goggles menu.
+typedef enum {
+    DJI_SBUS_BAUD_STANDARD = 0,     // 100000
+    DJI_SBUS_BAUD_FAST = 1,         // 200000
+} djiSbusBaud_e;
+
 typedef struct headTrackerDjiConfig_s {
     // 1-based channel, 0 = axis off. Shared by DJI_RC (receiver channel) and
     // DJI_SBUS (goggles SBUS channel); only one source is active at a time.
@@ -17,8 +23,8 @@ typedef struct headTrackerDjiConfig_s {
     uint8_t pitch_channel;
     uint8_t yaw_channel;
     uint8_t roll_channel;
-    bool sbus_fast;                 // ON = 200000 (Goggles 3 "SBUS baud fast")
-    bool sbus_inverted;             // ON = hardware invert, standard inverted SBUS
+    uint8_t sbus_baud;              // djiSbusBaud_e
+    bool sbus_inverted;             // as serialrx_inverted: OFF = standard (inverted) SBUS, ON = non-inverted signal
 } headTrackerDjiConfig_t;
 
 #ifdef USE_HEADTRACKER

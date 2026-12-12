@@ -59,13 +59,13 @@ save
 
 Use this with another radio link, such as ELRS. Connect the SBUS output of the O4 air unit to the RX pin of a free hardware UART. Do not connect it to the UART of your receiver.
 
-The DJI SBUS link runs at 200000 baud, 8E2, inverted. Head pitch, yaw and roll default to SBUS channels 14, 15 and 16.
+The DJI SBUS link is 8E2 and inverted. Its speed is set in the goggles under Settings > Control > Protocol: Standard (100000 baud) or Fast (200000 baud). Set `headtracker_dji_sbus_baud` to match. Head pitch, yaw and roll default to SBUS channels 14, 15 and 16.
 
-1. In the Ports tab, select `DJI_SBUS` in the Peripherals column of a free hardware UART. Leave every other function on that UART off. The baud rate shown is not used: the speed comes from `headtracker_dji_sbus_fast`.
+1. In the Ports tab, select `DJI_SBUS` in the Peripherals column of a free hardware UART. Leave every other function on that UART off. The baud rate shown is not used: the speed comes from `headtracker_dji_sbus_baud`.
 
    ![Ports tab with DJI_SBUS on UART1](assets/images/dji-headtracker-ports.png)
 
-2. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `DJI_SBUS`. Leave **DJI SBUS fast baud** and **DJI SBUS inverted** ON unless your hardware needs otherwise (see below).
+2. In the Configuration tab, in the Headtracker section, set **Headtracker type** to `DJI_SBUS`. Set **DJI SBUS baud** to the same speed as the goggles (Standard or Fast). Leave **DJI SBUS inverted** OFF unless your hardware needs otherwise (see below).
 
    ![Headtracker section with DJI_SBUS](assets/images/dji-headtracker-config-sbus.png)
 
@@ -80,8 +80,8 @@ set headtracker_type = DJI_SBUS
 set headtracker_dji_pitch_channel = 14
 set headtracker_dji_yaw_channel = 15
 set headtracker_dji_roll_channel = 16
-set headtracker_dji_sbus_fast = ON
-set headtracker_dji_sbus_inverted = ON
+set headtracker_dji_sbus_baud = FAST
+set headtracker_dji_sbus_inverted = OFF
 save
 ```
 
@@ -91,7 +91,7 @@ save
 
 * A hardware UART, `UART1` to `UART8`. Software serial is not supported. On RP2350 boards, `UART3` and `UART4` cannot be used, as they do not support 8E2.
 * `DJI_SBUS` must be the only function on that UART, and only one UART can have it.
-* The signal is inverted. F7 and H7 flight controllers can invert it internally on any UART. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal and set `headtracker_dji_sbus_inverted = OFF`.
+* The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_dji_sbus_inverted = ON`. This works the same way as `serialrx_inverted` for an SBUS receiver.
 
 # HEADTRACKER RECENTER mode
 
@@ -113,8 +113,8 @@ The three channel settings are shared by `DJI_RC` and `DJI_SBUS`: they are recei
 | `headtracker_dji_pitch_channel` | 14 | 0 - 32 | Channel for head pitch (tilt). 0 = off |
 | `headtracker_dji_yaw_channel` | 15 | 0 - 32 | Channel for head yaw (pan). 0 = off |
 | `headtracker_dji_roll_channel` | 16 | 0 - 32 | Channel for head roll. 0 = off |
-| `headtracker_dji_sbus_fast` | ON | OFF, ON | ON = 200000 baud (Goggles 3 / N3), OFF = 100000 baud |
-| `headtracker_dji_sbus_inverted` | ON | OFF, ON | Inverted SBUS signal. See [UART requirements](#uart-requirements) |
+| `headtracker_dji_sbus_baud` | `FAST` | `STANDARD`, `FAST` | Same as the goggles' SBUS speed: `STANDARD` = 100000 baud, `FAST` = 200000 baud |
+| `headtracker_dji_sbus_inverted` | OFF | OFF, ON | Like `serialrx_inverted`: OFF = standard SBUS, ON = non-inverted signal. See [UART requirements](#uart-requirements) |
 | `headtracker_pan_ratio`, `headtracker_tilt_ratio`, `headtracker_roll_ratio` | 1 | 0 - 5 | Head movement vs output movement |
 
 See [Settings](Settings.md) for the full list.
@@ -122,6 +122,6 @@ See [Settings](Settings.md) for the full list.
 # Troubleshooting
 
 * **`HEADTRACKER RECENTER` is not in the Modes tab.** Set `headtracker_type` to `DJI_RC` or `DJI_SBUS`, save and reconnect.
-* **DJI_SBUS: the outputs stay at center.** Check that `DJI_SBUS` is on the UART that the air unit is wired to, that the wire goes to RX, and the inverter note above. Set `debug_mode = HEADTRACKER` and watch the debug values in the Sensors tab or a blackbox log: values 0 to 2 are pan, tilt and roll, value 3 is the SBUS flags byte.
+* **DJI_SBUS: the outputs stay at center.** Check that `DJI_SBUS` is on the UART that the air unit is wired to, that the wire goes to RX, that `headtracker_dji_sbus_baud` matches the goggles (Standard or Fast), and the inverter note above. Set `debug_mode = HEADTRACKER` and watch the debug values in the Sensors tab or a blackbox log: values 0 to 2 are pan, tilt and roll, value 3 is the SBUS flags byte.
 * **`DJI_SBUS needs its own hardware UART with 8E2` in the CLI.** The port has another function, is a software serial port, or cannot do 8E2. Pick another UART.
 * **An axis moves the wrong way.** Use a negative weight in the mixer rule, or reverse it in the gimbal.

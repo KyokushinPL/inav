@@ -2301,23 +2301,24 @@ Channel for DJI headtracker roll (1-based, 0 = off). Shared by DJI_RC (receiver 
 
 ---
 
-### headtracker_dji_sbus_fast
+### headtracker_dji_sbus_baud
 
-DJI headtracker SBUS baud. ON = 200000 (Goggles 3 SBUS baud fast), OFF = 100000
+DJI headtracker SBUS speed, as set in the goggles (Control > Protocol). STANDARD = 100000 baud, FAST = 200000 baud
 
-| Default | Min | Max |
-| --- | --- | --- |
-| ON | OFF | ON |
+| Allowed Values |  |
+| --- | --- |
+| STANDARD |  |
+| FAST | Default |
 
 ---
 
 ### headtracker_dji_sbus_inverted
 
-DJI headtracker SBUS invert. ON matches classic SBUS with serialrx_inverted = OFF. F4 and AT32 boards need a board inverter on that UART (F7/H7 invert internally); without one, use a non-inverted signal and OFF
+Reverse the inversion of the DJI headtracker SBUS signal, like serialrx_inverted. OFF = standard (inverted) SBUS from the air unit. ON = a signal that is already non-inverted, for example through an external inverter. F4 and AT32 boards need a board inverter on that UART for OFF (F7/H7 invert internally)
 
 | Default | Min | Max |
 | --- | --- | --- |
-| ON | OFF | ON |
+| OFF | OFF | ON |
 
 ---
 
