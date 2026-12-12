@@ -89,7 +89,7 @@ save
 
 ## UART requirements
 
-* A hardware UART, `UART1` to `UART8`. Software serial is not supported. On RP2350 boards, `UART3` and `UART4` cannot be used, as they do not support 8E2.
+* A hardware UART, `UART1` to `UART8`, with an RX pin on your board. Software serial is not supported. Some boards wire a UART for TX only; those cannot be used. On RP2350 boards, `UART3` and `UART4` cannot be used, as they do not support 8E2.
 * `DJI_SBUS` must be the only function on that UART, and only one UART can have it.
 * The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART, and RP2350 flight controllers on UART1 and UART2. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_dji_sbus_inverted = ON`. This works the same way as `serialrx_inverted` for an SBUS receiver.
 
@@ -123,5 +123,5 @@ See [Settings](Settings.md) for the full list.
 
 * **`HEADTRACKER RECENTER` is not in the Modes tab.** Set `headtracker_type` to `DJI_RC` or `DJI_SBUS`, save and reconnect.
 * **DJI_SBUS: the outputs stay at center.** Check that `DJI_SBUS` is on the UART that the air unit is wired to, that the wire goes to RX, that `headtracker_dji_sbus_baud` matches the goggles (Standard or Fast), and the inverter note above. Set `debug_mode = HEADTRACKER` and watch the debug values in the Sensors tab or a blackbox log: values 0 to 2 are pan, tilt and roll, value 3 is the SBUS flags byte.
-* **`DJI_SBUS needs its own hardware UART with 8E2` in the CLI.** The port has another function, is a software serial port, or cannot do 8E2. Pick another UART.
+* **`DJI_SBUS needs its own hardware UART with an RX pin and 8E2` in the CLI.** The port has another function, is a software serial port, has no RX pin on your board, or cannot do 8E2. Pick another UART.
 * **An axis moves the wrong way.** Use a negative weight in the mixer rule, or reverse it in the gimbal.
