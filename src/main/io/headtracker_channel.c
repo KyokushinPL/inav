@@ -98,7 +98,7 @@ static struct {
     uint8_t frame[SBUS_FRAME_SIZE];
     timeUs_t frameUs;                   // receive time of frame
     volatile bool frameDone;
-    volatile uint8_t failsafeFrames;    // counts every failsafe frame, even one the full mailbox drops
+    volatile uint8_t failsafeFrames;    // every failsafe frame, even one the full mailbox drops; a miss needs 256 per task run
 } sbusRx;
 static uint8_t sbusFrame[SBUS_FRAME_SIZE];  // last frame taken by the task
 static uint8_t sbusFailsafeFramesSeen;
