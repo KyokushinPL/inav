@@ -18,11 +18,11 @@
 /*
  * DJI Goggles 3 / O4 head tracking. Two headtracker_type values:
  *   DJI_RC   reads three receiver channels (DJI RC FPV3, ELRS or any receiver).
- *   DJI_SBUS reads the O4 air unit's SBUS output on a hardware UART that the user
- *            assigns with "serial N DJI_SBUS" (function bit 30). RX only.
+ *   SBUS     reads the O4 air unit's SBUS output on a hardware UART that the user
+ *            assigns with "serial N HEADTRACKER_SBUS" (function bit 30). RX only.
  *            Standard (inverted) SBUS needs a UART that can invert RX: built in
  *            on F7/H7, on F4/AT32 only with a board inverter on that UART.
- *            headtracker_dji_sbus_mode sets the speed (STANDARD or FAST) and,
+ *            headtracker_sbus_mode sets the speed (STANDARD or FAST) and,
  *            with _INVERTED, works like serialrx_inverted: for a signal that
  *            is already non-inverted.
  * Yaw, pitch and roll become pan, tilt and roll in -2048..2047, read by the servo
@@ -59,10 +59,10 @@
 PG_REGISTER_WITH_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig, PG_HEADTRACKER_DJI_CONFIG, 0);
 
 PG_RESET_TEMPLATE(headTrackerDjiConfig_t, headTrackerDjiConfig,
-    .pitch_channel = SETTING_HEADTRACKER_DJI_PITCH_CHANNEL_DEFAULT,
-    .yaw_channel = SETTING_HEADTRACKER_DJI_YAW_CHANNEL_DEFAULT,
-    .roll_channel = SETTING_HEADTRACKER_DJI_ROLL_CHANNEL_DEFAULT,
-    .sbus_mode = SETTING_HEADTRACKER_DJI_SBUS_MODE_DEFAULT,
+    .pitch_channel = SETTING_HEADTRACKER_PITCH_CHANNEL_DEFAULT,
+    .yaw_channel = SETTING_HEADTRACKER_YAW_CHANNEL_DEFAULT,
+    .roll_channel = SETTING_HEADTRACKER_ROLL_CHANNEL_DEFAULT,
+    .sbus_mode = SETTING_HEADTRACKER_SBUS_MODE_DEFAULT,
 );
 
 #define DJI_HT_CIRCLE       4096                    // one turn of the goggles' angle
