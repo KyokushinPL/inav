@@ -87,7 +87,7 @@ save
 
 # HEADTRACKER RECENTER mode
 
-Listed when `headtracker_type` is `SBUS` or `DJI_RC`. Every change of the mode, on or off, makes the current head position the new center. A momentary button works well. A recenter made during signal loss is applied when the signal returns.
+Listed when `headtracker_type` is `SBUS` or `DJI_RC`. Every change of the mode, on or off, makes the current head position the new center. A momentary button works well. If only the head tracker signal is lost (`SBUS`, radio link still working), a recenter made meanwhile is applied when tracking returns.
 
 ![HEADTRACKER RECENTER in the Modes tab](assets/images/dji-headtracker-modes-recenter.png)
 
