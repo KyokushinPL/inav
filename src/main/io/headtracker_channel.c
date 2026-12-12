@@ -87,7 +87,7 @@ static bool prevRecenter;
 static bool recenterPending;                            // an edge seen while tracking was paused
 static bool sampleNeeded = true;                        // after a pause the first goggles frame always counts
 
-// SBUS receiver. The ISR fills frame and sets frameDone; the task copies it and clears frameDone.
+// SBUS receiver. The ISR fills frame, then sets frameDone (release); the task reads it after an acquire, then clears it.
 typedef enum { HT_SBUS_SYNC, HT_SBUS_PAYLOAD, HT_SBUS_WAIT_GAP } htSbusState_e;
 static struct {
     htSbusState_e state;
@@ -131,10 +131,10 @@ static void htSbusReceive(uint16_t c, void *data)
             if (sbusRx.buffer[HT_SBUS_FLAGS] & SBUS_FLAG_FAILSAFE_ACTIVE) {
                 sbusRx.failsafeFrames++;
             }
-            if (!sbusRx.frameDone) {
+            if (!__atomic_load_n(&sbusRx.frameDone, __ATOMIC_ACQUIRE)) {
                 memcpy(sbusRx.frame, sbusRx.buffer, SBUS_FRAME_SIZE);
                 sbusRx.frameUs = now;
-                sbusRx.frameDone = true;
+                __atomic_store_n(&sbusRx.frameDone, true, __ATOMIC_RELEASE);
             }
         }
     }
@@ -174,7 +174,7 @@ static bool htSbusAgeOk(timeUs_t now)
 static bool htSbusTakeFrame(const uint8_t channel[3], bool *newSample)
 {
     bool restart = false;
-    if (sbusRx.frameDone) {
+    if (__atomic_load_n(&sbusRx.frameDone, __ATOMIC_ACQUIRE)) {
         restart = !sbusAlive || !htSbusAgeOk(sbusRx.frameUs);
         *newSample = sampleNeeded || !(sbusRx.frame[HT_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
@@ -185,7 +185,7 @@ static bool htSbusTakeFrame(const uint8_t channel[3], bool *newSample)
         }
         memcpy(sbusFrame, sbusRx.frame, SBUS_FRAME_SIZE);
         sbusFrameUs = sbusRx.frameUs;
-        sbusRx.frameDone = false;
+        __atomic_store_n(&sbusRx.frameDone, false, __ATOMIC_RELEASE);
         sbusAlive = true;
     }
     // Read the failsafe count and the clock after the mailbox. Once stale, or after a failsafe
