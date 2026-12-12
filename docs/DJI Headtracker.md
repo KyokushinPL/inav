@@ -72,6 +72,33 @@ save
 * `SBUS Headtracker` must be the only function on that UART, and only one UART can have it.
 * The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART, and RP2350 flight controllers on UART1 and UART2. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_sbus_mode` to `STANDARD_INVERTED` or `FAST_INVERTED`. The `_INVERTED` values work the same way as `serialrx_inverted = ON` for an SBUS receiver.
 
+## Requirements for other SBUS head trackers
+
+The `SBUS` type has only been tested with DJI Goggles 3 / N3 through the DJI O4 air unit. Another head tracker that sends SBUS as described below should work, but it hasn't been verified. Check every servo's direction and end points on the bench before flight.
+
+**Signal and wiring**
+* Standard SBUS framing: 8 data bits, even parity, 2 stop bits (8E2).
+* Speed: 100000 baud (`STANDARD`) or 200000 baud (`FAST`). Set `headtracker_sbus_mode` to match.
+* Polarity: standard inverted SBUS uses `STANDARD` or `FAST`. A non-inverted signal uses `STANDARD_INVERTED` or `FAST_INVERTED`, like `serialrx_inverted = ON`.
+* Wiring: tracker signal to the RX pin of a free hardware UART, plus ground. INAV only receives on this port, so the tracker's input is not used. See [UART requirements](#uart-requirements) for which boards invert internally.
+
+**Frame**
+* 25 bytes: start byte `0x0F`, 22 bytes with 16 channels of 11 bits (least significant bit first, as in standard SBUS), one flags byte, and an end byte.
+* The end byte must be `0x00`, `0x04`, `0x08`, `0x14`, `0x24` or `0x34`, the same values the INAV SBUS receiver accepts. A frame with any other end byte is dropped.
+* There must be a quiet line of at least 4 byte times between frames: 480 µs at 100000 baud, 240 µs at 200000 baud. Within a frame, a gap that long restarts the search for a start byte.
+
+**Channels and values**
+* Up to 16 channels. Set `headtracker_pitch_channel`, `headtracker_yaw_channel` and `headtracker_roll_channel` to the channels that carry each axis, or 0 for an axis the tracker doesn't send. A channel above 16 also keeps that axis at center.
+* Values are decoded like any SBUS receiver channel. Raw 992 is 1500 µs, the center (head straight ahead). Raw 192 to 1792 is 1000 to 2000 µs. Values outside that range are held at the end.
+* The full 1000 - 2000 µs span is one full turn of the head, and 1000 and 2000 µs are the same angle. When a value jumps by more than half the span between frames, INAV takes it as the short way round across the end, not as a fast move the other way. A tracker that covers a smaller angle over the span still works: raise `headtracker_*_ratio` for more servo travel.
+
+**Frame rate and signal loss**
+* INAV reads the head tracker 50 times a second and uses the newest frame each time. A tracker that sends at least 50 frames per second gives the smoothest movement.
+* No valid frame for 100 ms counts as signal loss. The outputs go to neutral, and when frames return they start from neutral and move to the head position at the normal rate.
+* Failsafe flag (flags bit 3) set: the outputs go to neutral, even for a single flagged frame, and restart from neutral on the next frame without it.
+* Frame-lost flag (flags bit 2) set: tracking continues, but a flagged frame moves the output only if a mapped channel changed. A tracker that repeats its last values while the link is lost then holds the camera still.
+* The digital channel bits (flags bits 0 and 1) are ignored.
+
 # Setup with DJI_RC
 
 Use this with the DJI FPV Remote Controller 3. The receiver is the air unit, normally connected as SBUS from its HD connector and set up like any other receiver (see [Rx](Rx.md)). By default, pitch, yaw and roll of the head come in on channels 14, 15 and 16.
