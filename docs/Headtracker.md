@@ -50,6 +50,7 @@ save
 
 * A hardware UART (`UART1` to `UART8`) with an RX pin. No software serial, no TX-only UARTs, and not `UART3`/`UART4` on RP2350 (no 8E2).
 * `SBUS Headtracker` must be the only function on it, on one UART only.
+* On some boards UART3 shares its pins with an I²C bus (compass, barometer). Using that UART turns the bus off, so pick another UART if you use those sensors.
 * F7, H7, and RP2350 on UART1/UART2 invert the signal internally. F4 and AT32 need a hardware inverter; without one, feed a non-inverted signal and use `STANDARD_INVERTED` or `FAST_INVERTED` (like `serialrx_inverted = ON`).
 
 ## Requirements for other SBUS head trackers
