@@ -98,6 +98,7 @@ The `SBUS` type has only been tested with DJI Goggles 3 / N3 through the DJI O4 
 * Failsafe flag (flags bit 3) set: the outputs go to neutral, even for a single flagged frame. The first frame without it only restarts tracking; the outputs move again from the frame after it.
 * Frame-lost flag (flags bit 2) set: tracking continues, but a flagged frame moves the output only if a mapped channel changed. A tracker that repeats its last values while the link is lost then holds the camera still.
 * The digital channel bits (flags bits 0 and 1) are ignored.
+* Known limitation: if you turn your head more than half a turn while the signal is lost, yaw can come back stuck at an end of travel. Press `HEADTRACKER RECENTER` to fix it.
 
 # Setup with DJI_RC
 
