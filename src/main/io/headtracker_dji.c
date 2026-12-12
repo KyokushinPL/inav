@@ -70,6 +70,9 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 #define DJI_HT_MAX_STEP     256                     // output change per new sample: full travel in about 0.3 s
 #define DJI_SBUS_TIMEOUT_US 100000
 #define DJI_SBUS_FLAGS      (SBUS_FRAME_SIZE - 2)   // flags byte, after the 22 channel bytes
+// Orders the frame against frameDone between the UART ISR and the task, and between
+// the receive thread and the scheduler in SITL. A DMB on the MCU.
+#define DJI_SBUS_FENCE()    __atomic_thread_fence(__ATOMIC_SEQ_CST)
 
 typedef struct {
     int32_t angle;      // unwrapped measurement
@@ -135,6 +138,7 @@ static void djiSbusReceive(uint16_t c, void *data)
             if (!sbusRx.frameDone) {
                 memcpy(sbusRx.frame, sbusRx.buffer, SBUS_FRAME_SIZE);
                 sbusRx.frameUs = now;
+                DJI_SBUS_FENCE();   // frame complete before the task can see frameDone
                 sbusRx.frameDone = true;
             }
         }
@@ -179,9 +183,9 @@ static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
     bool restart = failsafeSince;
     sbusFailsafeFramesSeen = failsafeFrames;
     if (sbusRx.frameDone) {
-        // Compiler barriers: the frame is read only after frameDone is seen set,
-        // and completely before frameDone is cleared and the ISR may refill it.
-        __asm__ volatile("" ::: "memory");
+        // The frame is read only after frameDone is seen set, and completely
+        // before frameDone is cleared and the ISR may refill it.
+        DJI_SBUS_FENCE();
         restart = restart || !sbusAlive || !djiSbusAgeOk(sbusRx.frameUs);
         *newSample = sampleNeeded || !(sbusRx.frame[DJI_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
@@ -192,7 +196,7 @@ static bool djiSbusTakeFrame(const uint8_t channel[3], bool *newSample)
         }
         memcpy(sbusFrame, sbusRx.frame, SBUS_FRAME_SIZE);
         sbusFrameUs = sbusRx.frameUs;
-        __asm__ volatile("" ::: "memory");
+        DJI_SBUS_FENCE();
         sbusRx.frameDone = false;
         sbusAlive = true;
     }
