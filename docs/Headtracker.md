@@ -12,7 +12,7 @@ INAV can use the head tracking of DJI Goggles 3 / N3 (through the DJI O4 air uni
 * **Servo mixer:** `Head Tracker Pan`, `Head Tracker Tilt` and `Head Tracker Roll` inputs, ±500 µs around servo center. Use the mixer weight to scale or reverse. They are 0 while `GIMBAL CENTER` is active.
 * **Serial gimbal:** follows the head while `GIMBAL HEADTRACKER` is active. See [Serial Gimbal](Serial%20Gimbal.md).
 
-With a ratio of 1, a head turn of ±180° reaches the ends of travel. Raise `headtracker_pan_ratio`, `headtracker_tilt_ratio` and `headtracker_roll_ratio` for more travel. Past the ends the output holds; it never jumps to the other side. A sudden jump, or a recenter, takes about 0.3 s across the full range at ratio 1, and proportionally less at higher ratios (about 0.06 s at 5).
+With a ratio of 1, a head turn of ±180° reaches the ends of travel. Raise `headtracker_pan_ratio`, `headtracker_tilt_ratio` and `headtracker_roll_ratio` for more travel. Past the ends the output holds; it never jumps to the other side. A sudden jump, or a recenter, takes at most about 0.3 s, at any ratio.
 
 # Safety
 
