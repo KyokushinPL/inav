@@ -73,10 +73,9 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 
 typedef struct {
     int32_t angle;      // unwrapped measurement
-    int32_t zero;       // recenter reference
     int16_t lastRaw;
     int16_t output;     // what the servos and the gimbal see
-    uint8_t channel;    // the channel that angle and zero were measured on
+    uint8_t channel;    // the channel that angle was measured on
     bool started;
     bool recentering;   // a recenter whose output has not had a new sample since
 } htAxis_t;
@@ -223,18 +222,17 @@ static void htTrackAxis(htAxis_t *a, int16_t raw, bool setZero, bool newSample)
         // Output is left as it is: neutral after an off axis or at boot, or where a
         // remapped axis was, so the step limit below carries it to the new pose.
         a->angle = raw;
-        a->zero = 0;
         a->started = true;
     }
     a->lastRaw = raw;
     if (setZero) {
-        a->zero = a->angle;     // the measured angle, so nothing drifts afterwards
+        a->angle = 0;           // the new center; the angle limit now counts from here
     }
     // The output moves at most HT_MAX_STEP per new sample. A held sample moves it
-    // only to finish a recenter: the held angle is then the zero, so the target is 0.
+    // only to finish a recenter: the held angle is then 0, so the target is the center.
     a->recentering = (a->recentering || setZero) && !newSample;
     const int32_t maxStep = newSample || a->recentering ? HT_MAX_STEP : 0;
-    const int32_t target = constrain(a->angle - a->zero, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+    const int32_t target = constrain(a->angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
     a->output += constrain(target - a->output, -maxStep, maxStep);
 }
 
@@ -254,7 +252,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     htValid = cfg->devType == htType && !restart && htLinkOk();
     sampleNeeded = !htValid || (sampleNeeded && !newSample);
 
-    // Any edge of HEADTRACKER RECENTER stores the current angle as zero. An edge
+    // Any edge of HEADTRACKER RECENTER makes the current angle the center. An edge
     // while tracking is paused, even a quick tap, is kept and applied on resume,
     // but not one made while another headtracker_type is selected.
     const bool recenter = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
@@ -275,7 +273,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             axes[i].output = 0;
             axes[i].recentering = false;
         } else if (!htValid) {
-            axes[i].output = 0;         // paused: keep angle and zero, restart the output from neutral
+            axes[i].output = 0;         // paused: keep the angle, restart the output from neutral
             axes[i].recentering = false;
         } else {
             const int16_t raw = sbus ? htSbusAngle(sbusFrame, channel[i]) : htAngle(rxGetChannelValue(channel[i] - 1));
