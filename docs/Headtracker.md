@@ -27,7 +27,7 @@ Wire the air unit's SBUS output to the **RX** pin of a free hardware UART, never
 
 1. Ports tab: select `SBUS Headtracker` on that UART, with no other function. The baud rate shown there is ignored.
 
-   ![Ports tab with SBUS Headtracker on UART3](assets/images/dji-headtracker-ports.png)
+   ![Ports tab with SBUS Headtracker on UART1](assets/images/dji-headtracker-ports.png)
 
 2. Configuration tab: set **Headtracker type** to `SBUS` and **Head tracker SBUS mode** to the goggles' speed, `STANDARD` or `FAST`. Use the `_INVERTED` modes only if your board needs them (see below). Head pitch, yaw and roll default to channels 14, 15 and 16.
 
