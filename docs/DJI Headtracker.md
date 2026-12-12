@@ -70,6 +70,10 @@ save
 * `SBUS Headtracker` must be the only function on that UART, and only one UART can have it.
 * The signal is standard inverted SBUS. F7 and H7 flight controllers can invert it internally on any UART, and RP2350 flight controllers on UART1 and UART2. F4 and AT32 flight controllers need a hardware inverter on that UART. Without one, feed a non-inverted signal (for example through an external inverter) and set `headtracker_sbus_mode` to `STANDARD_INVERTED` or `FAST_INVERTED`. The `_INVERTED` values work the same way as `serialrx_inverted = ON` for an SBUS receiver.
 
+## Other SBUS head trackers
+
+Only DJI Goggles 3 / N3 are tested. Another tracker should work if it sends standard SBUS (25-byte frames starting with `0x0F`, 8E2, 100000 or 200000 baud) with each head axis on its own channel: 1500 µs straight ahead, 1000 - 2000 µs for one full turn. Set `headtracker_sbus_mode` and the three channel settings to match.
+
 # Setup with DJI_RC
 
 Use this with the DJI FPV Remote Controller 3. The receiver is the air unit, normally connected as SBUS from its HD connector and set up like any other receiver (see [Rx](Rx.md)). By default, pitch, yaw and roll of the head come in on channels 14, 15 and 16.
