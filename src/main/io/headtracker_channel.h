@@ -6,7 +6,7 @@
 #include "config/parameter_group.h"
 #include "io/serial.h"
 
-// DJI headtracker settings. A parameter group of its own, so that
+// Headtracker channel settings. A parameter group of its own, so that
 // PG_HEADTRACKER_CONFIG keeps the layout and version of earlier releases and
 // existing SERIAL/MSP headtracker settings survive a firmware upgrade.
 // Values of headtracker_sbus_mode. STANDARD and FAST are the speeds in the
@@ -15,13 +15,13 @@
 // inverter. Bit 0 is the speed and bit 1 the inversion, so an older test build's
 // speed byte (0 = STANDARD, 1 = FAST) reads as the same speed.
 typedef enum {
-    DJI_SBUS_MODE_STANDARD = 0,
-    DJI_SBUS_MODE_FAST = 1,
-    DJI_SBUS_MODE_STANDARD_INVERTED = 2,
-    DJI_SBUS_MODE_FAST_INVERTED = 3,
-} djiSbusMode_e;
+    HEADTRACKER_SBUS_MODE_STANDARD = 0,
+    HEADTRACKER_SBUS_MODE_FAST = 1,
+    HEADTRACKER_SBUS_MODE_STANDARD_INVERTED = 2,
+    HEADTRACKER_SBUS_MODE_FAST_INVERTED = 3,
+} headTrackerSbusMode_e;
 
-typedef struct headTrackerDjiConfig_s {
+typedef struct headTrackerChannelConfig_s {
     // 1-based channel, 0 = axis off. Shared by DJI_RC (receiver channel) and
     // SBUS (goggles SBUS channel); only one source is active at a time.
     // A channel the active source does not carry (above 16 on SBUS, above the
@@ -29,16 +29,16 @@ typedef struct headTrackerDjiConfig_s {
     uint8_t pitch_channel;
     uint8_t yaw_channel;
     uint8_t roll_channel;
-    uint8_t sbus_mode;              // djiSbusMode_e
-} headTrackerDjiConfig_t;
+    uint8_t sbus_mode;              // headTrackerSbusMode_e
+} headTrackerChannelConfig_t;
 
 #ifdef USE_HEADTRACKER
-PG_DECLARE(headTrackerDjiConfig_t, headTrackerDjiConfig);
+PG_DECLARE(headTrackerChannelConfig_t, headTrackerChannelConfig);
 
-void djiHeadTrackerInit(void);
+void channelHeadTrackerInit(void);
 // SBUS headtracker (serial function 30) needs a hardware UART of its own that can receive 8E2.
-bool djiSbusIsPortUsable(const serialPortConfig_t *port);
+bool sbusHeadTrackerIsPortUsable(const serialPortConfig_t *port);
 // Drops function 30 from a shared port, so validateAndFixConfig() does not reset
 // every port. Never assigns a UART by itself.
-void djiSbusPrepareSerialConfig(void);
+void sbusHeadTrackerPrepareSerialConfig(void);
 #endif

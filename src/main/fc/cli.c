@@ -92,7 +92,7 @@ bool cliMode = false;
 #include "io/flashfs.h"
 #include "io/gps.h"
 #include "io/gps_ublox.h"
-#include "io/headtracker_dji.h"
+#include "io/headtracker_channel.h"
 #include "io/ledstrip.h"
 #include "io/osd.h"
 #include "io/osd/custom_elements.h"
@@ -956,7 +956,7 @@ static void cliSerial(char *cmdline)
     }
 
 #ifdef USE_HEADTRACKER
-    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !djiSbusIsPortUsable(&portConfig)) {
+    if ((portConfig.functionMask & FUNCTION_HEADTRACKER_SBUS) && !sbusHeadTrackerIsPortUsable(&portConfig)) {
         cliPrintErrorLinef("HEADTRACKER_SBUS needs its own hardware UART with an RX pin and 8E2");
         return;
     }
