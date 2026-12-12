@@ -102,7 +102,11 @@ static struct {
     uint8_t frame[SBUS_FRAME_SIZE];
     timeUs_t frameUs;                   // receive time of frame
     volatile bool frameDone;
-    volatile uint8_t failsafeFrames;    // counts every failsafe frame, even one the full mailbox drops
+    // Counts every failsafe frame, even one the full mailbox drops. 8 bits and
+    // wraps: the task would miss a failsafe only if a multiple of 256 failsafe
+    // frames arrived between two of its runs, over 0.4 s even at the fastest
+    // SBUS frame rate, against a 20 ms task period.
+    volatile uint8_t failsafeFrames;
 } sbusRx;
 static uint8_t sbusFrame[SBUS_FRAME_SIZE];  // last frame taken by the task
 static uint8_t sbusFailsafeFramesSeen;
@@ -350,6 +354,10 @@ bool headTrackerSbusIsPortUsable(const serialPortConfig_t *port)
     return true;
 }
 
+// Called from validateAndFixConfig() before isSerialConfigValid(). A port that shares
+// function 30 with another function would make the whole serial config invalid and
+// reset every port, receiver included. Dropping only function 30 from such a port keeps
+// the rest of the user's setup. It never adds function 30 to any port.
 void headTrackerSbusPrepareSerialConfig(void)
 {
     for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
