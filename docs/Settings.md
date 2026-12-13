@@ -1357,6 +1357,39 @@ If failsafe activated when throttle is low for this much time - bypass failsafe 
 
 ---
 
+### failsafe_video_delay
+
+Time in deciseconds the video link must be lost before it is treated as RC link loss. The usual `failsafe_delay` then applies on top.
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 10 | 0 | 200 |
+
+---
+
+### failsafe_video_link
+
+Treat loss of the pilot's video link like loss of the RC link and run the normal failsafe procedure. `ON` uses every source that has been seen since boot: video link status pushed over MSP (`MSP2_COMMON_SET_VIDEO_LINK_STATUS`, e.g. from HDZero goggles via the ELRS backpack) and the MSP DisplayPort air unit going silent. `STATUS_ONLY` uses only pushed status, `AIR_UNIT_ONLY` only air unit silence. See [Failsafe documentation](Failsafe.md#video-link-failsafe).
+
+| Allowed Values |  |
+| --- | --- |
+| OFF | Default |
+| ON |  |
+| STATUS_ONLY |  |
+| AIR_UNIT_ONLY |  |
+
+---
+
+### failsafe_video_min_lq
+
+Video link quality in percent below which the video link counts as lost, when the source reports link quality. 0 = only the reported link up/down state is used.
+
+| Default | Min | Max |
+| --- | --- | --- |
+| 0 | 0 | 100 |
+
+---
+
 ### fixed_wing_auto_arm
 
 Auto-arm fixed wing aircraft on throttle above min_check, and disarming with stick commands are disabled, so power cycle is required to disarm. Requires enabled motorstop and no arm switch configured.

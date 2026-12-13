@@ -915,6 +915,9 @@ static const char * osdArmingDisabledReasonMessage(void)
         case ARMING_DISABLED_BOXFAILSAFE:
             return OSD_MESSAGE_STR(OSD_MSG_FS_EN);
         case ARMING_DISABLED_RC_LINK:
+            if (failsafeIsReceivingRxData() && failsafeIsVideoLinkLost()) {
+                return OSD_MESSAGE_STR(OSD_MSG_VIDEO_LINK_LOST);
+            }
             return OSD_MESSAGE_STR(OSD_MSG_NO_RC_LINK);
         case ARMING_DISABLED_THROTTLE:
             return OSD_MESSAGE_STR(OSD_MSG_THROTTLE_NOT_LOW);
@@ -1009,6 +1012,9 @@ static const char * osdFailsafePhaseMessage(void)
 
 static const char * osdFailsafeInfoMessage(void)
 {
+    if (failsafeIsReceivingRxData() && failsafeIsVideoLinkLost()) {
+        return OSD_MESSAGE_STR(OSD_MSG_VIDEO_LINK_LOST);
+    }
     if (failsafeIsReceivingRxData() && !FLIGHT_MODE(NAV_FW_AUTOLAND)) {
         // User must move sticks to exit FS mode
         return OSD_MESSAGE_STR(OSD_MSG_MOVE_EXIT_FS);

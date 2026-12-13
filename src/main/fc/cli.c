@@ -94,6 +94,7 @@ bool cliMode = false;
 #include "io/gps_ublox.h"
 #include "io/ledstrip.h"
 #include "io/osd.h"
+#include "io/video_link.h"
 #include "io/osd/custom_elements.h"
 #include "io/motor_srxl2.h"
 #include "io/serial.h"
@@ -4434,6 +4435,23 @@ static void cliTasks(char *cmdline)
     cliPrintLinef("Total (excluding SERIAL) %21d.%1d%% %4d.%1d%%", maxLoadSum/10, maxLoadSum%10, averageLoadSum/10, averageLoadSum%10);
 }
 
+static void cliVtxPoll(char *cmdline)
+{
+    UNUSED(cmdline);
+    const videoLinkCause_e cause = videoLinkGetCause();
+    const uint8_t lq = videoLinkGetLinkQuality();
+
+    cliPrintLinef("Video link: %s, monitoring: %s, cause: %d, LQ: %d",
+            videoLinkIsUp() ? "UP" : "LOST", videoLinkIsMonitoring() ? "yes" : "no", cause, lq == VIDEO_LINK_LQ_UNKNOWN ? -1 : lq);
+
+    if (!videoLinkAirUnitSeen()) {
+        cliPrintLine("Air unit: not seen");
+        return;
+    }
+
+    cliPrintLinef("Air unit: last request %d ms ago", (int)(millis() - videoLinkAirUnitLastSeenMs()));
+}
+
 static void cliVersion(char *cmdline)
 {
     UNUSED(cmdline);
@@ -5183,6 +5201,7 @@ const clicmd_t cmdTable[] = {
     CLI_COMMAND_DEF("temp_sensor", "change temp sensor settings", NULL, cliTempSensor),
 #endif
     CLI_COMMAND_DEF("version", "show version", NULL, cliVersion),
+    CLI_COMMAND_DEF("vtxpoll", "show video link state", NULL, cliVtxPoll),
 #if defined(NAV_NON_VOLATILE_WAYPOINT_STORAGE) && defined(NAV_NON_VOLATILE_WAYPOINT_CLI)
     CLI_COMMAND_DEF("wp", "waypoint list", NULL, cliWaypoints),
 #endif

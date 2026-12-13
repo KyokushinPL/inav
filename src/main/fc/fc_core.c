@@ -225,8 +225,8 @@ static void updateArmingStatus(void)
             }
         }
 
-        /* CHECK: RX signal */
-        if (!failsafeIsReceivingRxData()) {
+        /* CHECK: RX signal (video link loss counts as RX loss, see failsafe_video_link) */
+        if (!failsafeIsReceivingRxData() || failsafeIsVideoLinkLost()) {
             ENABLE_ARMING_FLAG(ARMING_DISABLED_RC_LINK);
         }
         else {

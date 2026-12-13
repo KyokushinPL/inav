@@ -624,6 +624,8 @@ main_sources(COMMON_SRC
     io/vtx_control.c
     io/vtx_control.h
     io/vtx_msp.c
+    io/video_link.c
+    io/video_link.h
     io/vtx_msp.h
 
     navigation/navigation.c

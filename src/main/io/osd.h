@@ -55,6 +55,7 @@
 
 // Message defines to be use in OSD and/or telemetry exports
 #define OSD_MSG_RC_RX_LINK_LOST     "!RC RX LINK LOST!"
+#define OSD_MSG_VIDEO_LINK_LOST     "!VIDEO LINK LOST!"
 #define OSD_MSG_TURN_ARM_SW_OFF     "TURN ARM SWITCH OFF"
 #define OSD_MSG_DISABLED_BY_FS      "DISABLED BY FAILSAFE"
 #define OSD_MSG_AIRCRAFT_UNLEVEL    "AIRCRAFT IS NOT LEVEL"

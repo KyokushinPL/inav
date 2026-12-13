@@ -46,6 +46,9 @@ typedef struct failsafeConfig_s {
 #ifdef USE_GPS_FIX_ESTIMATION
     int16_t failsafe_gps_fix_estimation_delay;  // Time delay before Failsafe triggered when GPX Fix estimation is applied (s)
 #endif
+    uint8_t failsafe_video_link;                // videoLinkFailsafeMode_e: treat video link loss as RX loss
+    uint8_t failsafe_video_delay;               // Guard time before video link loss counts as RX loss. 1 step = 0.1sec
+    uint8_t failsafe_video_min_lq;              // Video link quality (%) below which the video link counts as lost. 0 = off
 } failsafeConfig_t;
 
 PG_DECLARE(failsafeConfig_t, failsafeConfig);
@@ -171,6 +174,7 @@ failsafePhase_e failsafePhase(void);
 bool failsafeIsMonitoring(void);
 bool failsafeIsActive(void);
 bool failsafeIsReceivingRxData(void);
+bool failsafeIsVideoLinkLost(void);
 void failsafeOnRxSuspend(void);
 void failsafeOnRxResume(void);
 bool failsafeMayRequireNavigationMode(void);

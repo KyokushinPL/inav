@@ -33,6 +33,7 @@
 #include "drivers/time.h"
 
 #include "io/beeper.h"
+#include "io/video_link.h"
 
 #include "fc/fc_core.h"
 #include "fc/config.h"
@@ -67,7 +68,7 @@
 
 static failsafeState_t failsafeState;
 
-PG_REGISTER_WITH_RESET_TEMPLATE(failsafeConfig_t, failsafeConfig, PG_FAILSAFE_CONFIG, 3);
+PG_REGISTER_WITH_RESET_TEMPLATE(failsafeConfig_t, failsafeConfig, PG_FAILSAFE_CONFIG, 4);
 
 PG_RESET_TEMPLATE(failsafeConfig_t, failsafeConfig,
     .failsafe_delay = SETTING_FAILSAFE_DELAY_DEFAULT,                                   // 0.5 sec
@@ -85,6 +86,9 @@ PG_RESET_TEMPLATE(failsafeConfig_t, failsafeConfig,
 #ifdef USE_GPS_FIX_ESTIMATION
     .failsafe_gps_fix_estimation_delay = SETTING_FAILSAFE_GPS_FIX_ESTIMATION_DELAY_DEFAULT, // Time delay before Failsafe activated when GPS Fix estimation is allied
 #endif
+    .failsafe_video_link = SETTING_FAILSAFE_VIDEO_LINK_DEFAULT,                         // Video link loss does not trigger failsafe by default
+    .failsafe_video_delay = SETTING_FAILSAFE_VIDEO_DELAY_DEFAULT,
+    .failsafe_video_min_lq = SETTING_FAILSAFE_VIDEO_MIN_LQ_DEFAULT,
 );
 
 typedef enum {
@@ -289,6 +293,12 @@ bool failsafeIsReceivingRxData(void)
     return (failsafeState.rxLinkState == FAILSAFE_RXLINK_UP);
 }
 
+// Video link loss is treated exactly like RX link loss (see failsafe_video_link)
+bool failsafeIsVideoLinkLost(void)
+{
+    return !videoLinkIsUp();
+}
+
 void failsafeOnRxSuspend(void)
 {
     failsafeState.suspended = true;
@@ -399,11 +409,14 @@ bool checkGPSFixFailsafe(void)
 
 void failsafeUpdateState(void)
 {
+    videoLinkUpdate(millis());
+
     if (!failsafeIsMonitoring() || failsafeIsSuspended()) {
         return;
     }
 
-    const bool receivingRxDataAndNotFailsafeMode = failsafeIsReceivingRxData() && !IS_RC_MODE_ACTIVE(BOXFAILSAFE);
+    // Loss of the pilot's video link is handled exactly like loss of the RC link
+    const bool receivingRxDataAndNotFailsafeMode = failsafeIsReceivingRxData() && !failsafeIsVideoLinkLost() && !IS_RC_MODE_ACTIVE(BOXFAILSAFE);
     const bool armed = ARMING_FLAG(ARMED);
     const bool sticksAreMoving = failsafeCheckStickMotion();
     beeperMode_e beeperMode = BEEPER_SILENCE;

@@ -37,6 +37,7 @@
 #define MSP2_COMMON_SET_MSP_RC_INFO         0x100E //in message        Sets the MSP RC info
 
 #define MSP2_COMMON_GET_RADAR_GPS           0x100F //get radar position for other planes
+#define MSP2_COMMON_SET_VIDEO_LINK_STATUS   0x1010 //in message        Video link status pushed by goggles / air unit / ground station (no reply)
 
 #define MSP2_BETAFLIGHT_BIND                0x3000
 #define MSP2_RX_BIND                        0x3001

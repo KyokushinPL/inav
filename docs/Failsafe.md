@@ -85,6 +85,37 @@ The lowest channel value considered valid.
 
 The highest channel value considered valid.
 
+## Video link failsafe
+
+Loss of the pilot's FPV video link can be treated exactly like loss of the RC link. When `failsafe_video_link` is enabled and the video link is lost, the failsafe system behaves as if no valid RX data was received: the normal `failsafe_delay`, `failsafe_procedure`, `failsafe_min_distance`, `failsafe_throttle_low_delay` and `failsafe_stick_threshold` rules all apply, and arming is blocked while the video link is lost.
+
+The OSD shows `!VIDEO LINK LOST!` instead of `!RC RX LINK LOST!` when the RC link is up but the video link is not.
+
+### Video link sources
+
+A source is only used after it has been seen since boot, so enabling the setting on a craft without the hardware does nothing.
+
+* **Pushed video link status** - `MSP2_COMMON_SET_VIDEO_LINK_STATUS` (0x1010), sent at 5-10 Hz by the goggles, the air unit or a ground station on any MSP port, including MSP over CRSF from an ELRS TX module. Payload: `version` (u8, 1), `source` (u8: 0 air unit, 1 goggle, 2 ground station), `flags` (u8: bit 0 link up, bit 1 recording), `link_quality` (u8, %, 255 = unknown), `rssi` (u8, -dBm, 0 = unknown). The link counts as lost when a source reports it down, reports a link quality below `failsafe_video_min_lq`, or stops sending for 1 second.
+* **Air unit polling** - an MSP DisplayPort air unit (DJI O3/O4, HDZero, Walksnail) polls the flight controller continuously on the `MSP_OSD` port. If it stops for 1 second (power loss, cable, reboot) the video link counts as lost. Note that a stock DJI O3 keeps polling when the goggles lose the picture, so this source alone does not detect lost reception.
+
+### Settings
+
+#### `failsafe_video_link`
+
+`OFF` (default), `ON` (every source seen), `STATUS_ONLY` (only pushed status), `AIR_UNIT_ONLY` (only air unit polling).
+
+#### `failsafe_video_delay`
+
+Time in deciseconds the video link must stay lost before it counts as RX loss. `failsafe_delay` then applies on top. Default 10 (1 s).
+
+#### `failsafe_video_min_lq`
+
+Link quality in percent below which the video link counts as lost, for sources that report link quality. 0 (default) disables the check.
+
+### Checking the state
+
+The CLI command `vtxpoll` shows whether the video link is up, whether it is monitored, the cause of the last loss and when the air unit last polled the flight controller.
+
 ### Parameters relevant to **RTH** failsafe procedure
 
 #### `nav_min_rth_distance`

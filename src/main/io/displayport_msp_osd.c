@@ -56,6 +56,7 @@
 #include "displayport_msp_dji_compat.h"
 
 #include "osd_dji_hd.h"
+#include "video_link.h"
 #include "fc/fc_msp_box.h"
 #include "scheduler/scheduler.h"
 #include "fc/config.h"
@@ -514,6 +515,9 @@ static mspResult_e processMspCommand(mspPacket_t *cmd, mspPacket_t *reply, mspPo
 
     vtxSeen = vtxActive = true;
     vtxHeartbeat = millis();
+
+    // Air unit liveness and poll statistics for the video link monitor
+    videoLinkOnAirUnitRequest(cmd->cmd);
 
     // Process MSP command
     return mspProcessCommand(cmd, reply, mspPostProcessFn);

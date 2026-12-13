@@ -102,6 +102,7 @@
 #include "io/serial.h"
 #include "io/serial_4way.h"
 #include "io/vtx.h"
+#include "io/video_link.h"
 #include "io/vtx_string.h"
 #include "io/gps_private.h"  //for MSP_SIMULATOR
 #include "io/headtracker_msp.h"
@@ -3497,6 +3498,25 @@ static mspResult_e mspFcProcessInCommand(uint16_t cmdMSP, sbuf_t *src)
             rxConfigMutable()->receiverType = sbufReadU8(src);              // Won't be modified if buffer is not large enough
         } else
             return MSP_RESULT_ERROR;
+        break;
+
+    case MSP2_COMMON_SET_VIDEO_LINK_STATUS: {
+            // version(u8) source(u8) flags(u8) link_quality(u8, % or 255) rssi(u8, -dBm or 0)
+            if (dataSize >= 5) {
+                const uint8_t version = sbufReadU8(src);
+                if (version != VIDEO_LINK_STATUS_VERSION) {
+                    return MSP_RESULT_ERROR;
+                }
+                const uint8_t source = sbufReadU8(src);
+                videoLinkStatus_t status;
+                status.flags = sbufReadU8(src);
+                status.linkQuality = sbufReadU8(src);
+                status.rssiDbm = sbufReadU8(src);
+                videoLinkOnStatusMessage((videoLinkSource_e)source, &status);
+                return MSP_RESULT_NO_REPLY;
+            } else
+                return MSP_RESULT_ERROR;
+        }
         break;
 
 #ifdef USE_RX_MSP
