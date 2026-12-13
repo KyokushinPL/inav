@@ -3512,6 +3512,9 @@ static mspResult_e mspFcProcessInCommand(uint16_t cmdMSP, sbuf_t *src)
                 status.flags = sbufReadU8(src);
                 status.linkQuality = sbufReadU8(src);
                 status.rssiDbm = sbufReadU8(src);
+                if (status.linkQuality > 100 && status.linkQuality != VIDEO_LINK_LQ_UNKNOWN) {
+                    return MSP_RESULT_ERROR;
+                }
                 videoLinkOnStatusMessage((videoLinkSource_e)source, &status);
                 return MSP_RESULT_NO_REPLY;
             } else

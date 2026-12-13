@@ -87,7 +87,7 @@ The highest channel value considered valid.
 
 ## Video link failsafe
 
-Loss of the pilot's FPV video link can be treated exactly like loss of the RC link. When `failsafe_video_link` is enabled and the video link is lost, the failsafe system behaves as if no valid RX data was received: the normal `failsafe_delay`, `failsafe_procedure`, `failsafe_min_distance`, `failsafe_throttle_low_delay` and `failsafe_stick_threshold` rules all apply, and arming is blocked while the video link is lost.
+Loss of the pilot's FPV video link can be treated exactly like loss of the RC link. When `failsafe_video_link` is enabled and the video link is lost, the failsafe system behaves as if no valid RX data was received: the normal `failsafe_procedure`, `failsafe_min_distance`, `failsafe_throttle_low_delay` and `failsafe_stick_threshold` rules all apply, and arming is blocked while the video link is lost.
 
 The OSD shows `!VIDEO LINK LOST!` instead of `!RC RX LINK LOST!` when the RC link is up but the video link is not.
 
@@ -95,18 +95,18 @@ The OSD shows `!VIDEO LINK LOST!` instead of `!RC RX LINK LOST!` when the RC lin
 
 A source is only used after it has been seen since boot, so enabling the setting on a craft without the hardware does nothing.
 
-* **Pushed video link status** - `MSP2_COMMON_SET_VIDEO_LINK_STATUS` (0x1010), sent at 5-10 Hz by the goggles, the air unit or a ground station on any MSP port, including MSP over CRSF from an ELRS TX module. Payload: `version` (u8, 1), `source` (u8: 0 air unit, 1 goggle, 2 ground station), `flags` (u8: bit 0 link up, bit 1 recording), `link_quality` (u8, %, 255 = unknown), `rssi` (u8, -dBm, 0 = unknown). The link counts as lost when a source reports it down, reports a link quality below `failsafe_video_min_lq`, or stops sending for 1 second.
+* **Pushed video link status** - `MSP2_COMMON_SET_VIDEO_LINK_STATUS` (0x1010), sent at 5-10 Hz by the goggles, the air unit or a ground station on any regular MSP port or the `MSP_OSD` DisplayPort port, and over CRSF from an ELRS TX module (not on the legacy `DJI_HD_OSD` port). Link quality values 101-254 are rejected. Payload: `version` (u8, 1), `source` (u8: 0 air unit, 1 goggle, 2 ground station), `flags` (u8: bit 0 link up, bit 1 recording), `link_quality` (u8, %, 255 = unknown), `rssi` (u8, -dBm, 0 = unknown). The link counts as lost when a source reports it down, reports a link quality below `failsafe_video_min_lq`, or stops sending for 1 second.
 * **Air unit polling** - an MSP DisplayPort air unit (DJI O3/O4, HDZero, Walksnail) polls the flight controller continuously on the `MSP_OSD` port. If it stops for 1 second (power loss, cable, reboot) the video link counts as lost. Note that a stock DJI O3 keeps polling when the goggles lose the picture, so this source alone does not detect lost reception.
 
 ### Settings
 
 #### `failsafe_video_link`
 
-`OFF` (default), `ON` (every source seen), `STATUS_ONLY` (only pushed status), `AIR_UNIT_ONLY` (only air unit polling).
+`OFF` (default), `ON` (every source seen since boot), `STATUS_ONLY` (only pushed status), `AIR_UNIT_ONLY` (only air unit polling). With `STATUS_ONLY` and `AIR_UNIT_ONLY` the selected source must have reported at least once before the video link counts as up, so arming is blocked until it does.
 
 #### `failsafe_video_delay`
 
-Time in deciseconds the video link must stay lost before it counts as RX loss. `failsafe_delay` then applies on top. Default 10 (1 s).
+Guard time in deciseconds before video link loss counts as RX loss. It replaces `failsafe_delay` for video loss. Default 10 (1 s).
 
 #### `failsafe_video_min_lq`
 

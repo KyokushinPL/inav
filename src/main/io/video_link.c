@@ -153,6 +153,11 @@ bool videoLinkIsMonitoring(void)
 {
     const videoLinkFailsafeMode_e mode = failsafeConfig()->failsafe_video_link;
 
+    // Explicitly selected sources are always monitored, even before they first report
+    if (mode == VIDEO_LINK_FAILSAFE_STATUS_ONLY || mode == VIDEO_LINK_FAILSAFE_AIR_UNIT_ONLY) {
+        return true;
+    }
+
     if (videoLinkAirUnitSourceAllowed(mode) && airUnitSeen) {
         return true;
     }
@@ -174,6 +179,16 @@ static bool videoLinkRawIsUp(const timeMs_t currentTimeMs, videoLinkCause_e *cau
     const uint8_t minLq = failsafeConfig()->failsafe_video_min_lq;
 
     if (videoLinkStatusSourcesAllowed(mode)) {
+        bool anySeen = false;
+        for (int i = 0; i < VIDEO_LINK_SOURCE_COUNT; i++) {
+            anySeen |= sources[i].seen;
+        }
+        // An explicitly selected source must report before the link counts as up (blocks arming until it does)
+        if (mode == VIDEO_LINK_FAILSAFE_STATUS_ONLY && !anySeen) {
+            *cause = VIDEO_LINK_CAUSE_STATUS_TIMEOUT;
+            return false;
+        }
+
         for (int i = 0; i < VIDEO_LINK_SOURCE_COUNT; i++) {
             const videoLinkSourceState_t *src = &sources[i];
             if (!src->seen) {
@@ -197,8 +212,8 @@ static bool videoLinkRawIsUp(const timeMs_t currentTimeMs, videoLinkCause_e *cau
         }
     }
 
-    if (videoLinkAirUnitSourceAllowed(mode) && airUnitSeen) {
-        if ((currentTimeMs - airUnitLastMs) > VIDEO_LINK_AIR_UNIT_TIMEOUT_MS) {
+    if (videoLinkAirUnitSourceAllowed(mode) && (airUnitSeen || mode == VIDEO_LINK_FAILSAFE_AIR_UNIT_ONLY)) {
+        if (!airUnitSeen || (currentTimeMs - airUnitLastMs) > VIDEO_LINK_AIR_UNIT_TIMEOUT_MS) {
             *cause = VIDEO_LINK_CAUSE_AIR_UNIT_LOST;
             return false;
         }
@@ -210,6 +225,13 @@ static bool videoLinkRawIsUp(const timeMs_t currentTimeMs, videoLinkCause_e *cau
 
 void videoLinkUpdate(timeMs_t currentTimeMs)
 {
+    static bool initialized = false;
+    if (!initialized) {
+        // Start the loss guard from the first update, not from boot
+        lastRawUpMs = currentTimeMs;
+        initialized = true;
+    }
+
     videoLinkUpdatePollStats(currentTimeMs);
     DEBUG_SET(DEBUG_VIDEO_LINK, 3, airUnitSeen ? (int32_t)(currentTimeMs - airUnitLastMs) : -1);
 
