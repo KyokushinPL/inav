@@ -357,6 +357,7 @@ When the MSP JSON specification changes, bump `msp_messages.json` version:
 [4109 - MSP2_COMMON_SET_MSP_RC_LINK_STATS](#msp2_common_set_msp_rc_link_stats)  
 [4110 - MSP2_COMMON_SET_MSP_RC_INFO](#msp2_common_set_msp_rc_info)  
 [4111 - MSP2_COMMON_GET_RADAR_GPS](#msp2_common_get_radar_gps)  
+[4112 - MSP2_COMMON_SET_VIDEO_LINK_STATUS](#msp2_common_set_video_link_status)  
 [7937 - MSP2_SENSOR_RANGEFINDER](#msp2_sensor_rangefinder)  
 [7938 - MSP2_SENSOR_OPTIC_FLOW](#msp2_sensor_optic_flow)  
 [7939 - MSP2_SENSOR_GPS](#msp2_sensor_gps)  
@@ -3039,6 +3040,22 @@ When the MSP JSON specification changes, bump `msp_messages.json` version:
 | `poiAltitude` | `int32_t` | 4 | cm | Altitude of a radar POI |
 
 **Notes:** Returns the stored GPS coordinates for all radar POIs (`radar_pois[i].gps`).
+
+## <a id="msp2_common_set_video_link_status"></a>`MSP2_COMMON_SET_VIDEO_LINK_STATUS (4112 / 0x1010)`
+**Description:** Pushes the FPV video link state (e.g. from goggles via an ELRS backpack) to the FC, sent periodically at 5-10 Hz.  
+  
+**Request Payload:**
+|Field|C Type|Size (Bytes)|Units|Description|
+|---|---|---|---|---|
+| `version` | `uint8_t` | 1 | - | Payload version, must be 1 |
+| `source` | `uint8_t` | 1 | - | Reporting device: 0 = air unit, 1 = goggle, 2 = ground station |
+| `flags` | `uint8_t` | 1 | Bitmask | Bit 0: video link up. Bit 1: recording |
+| `linkQuality` | `uint8_t` | 1 | % | Video link quality, 255 = unknown |
+| `rssi_dBm` | `uint8_t` | 1 | -dBm | Video link RSSI (sent as positive, e.g. 70 means -70 dBm), 0 = unknown |
+
+**Reply Payload:** **None**  
+
+**Notes:** Expects at least 5 bytes and `version` 1, otherwise returns an error. Feeds the video link monitor (`io/video_link.c`), which treats video link loss like RC link loss when `failsafe_video_link` is enabled. The link counts as lost if a source reports it down, reports link quality below `failsafe_video_min_lq`, or stops sending for 1 s. Accepted on any MSP port, including MSP over CRSF. This message expects **no reply** (`MSP_RESULT_NO_REPLY`).
 
 ## <a id="msp2_sensor_rangefinder"></a>`MSP2_SENSOR_RANGEFINDER (7937 / 0x1f01)`
 **Description:** Provides rangefinder data (distance, quality) from an external MSP-based sensor.  
