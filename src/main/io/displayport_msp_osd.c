@@ -532,6 +532,9 @@ static mspResult_e fixDjiBrokenO4ProcessMspCommand(mspPacket_t *cmd, mspPacket_t
 
     // If users is using a buggy O4 air unit, re-use the OLD DJI FPV system workaround for status messages
     if (osdConfig()->enable_broken_o4_workaround && ((cmd->cmd == DJI_MSP_STATUS) || (cmd->cmd == DJI_MSP_STATUS_EX))) {
+        // Still counts as air unit activity for the video link monitor
+        videoLinkOnAirUnitRequest(cmd->cmd);
+
         // Start initializing the reply message
         reply->cmd = cmd->cmd;
         reply->result = MSP_RESULT_ACK;
