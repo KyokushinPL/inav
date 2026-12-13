@@ -4450,13 +4450,19 @@ static void cliVtxPoll(char *cmdline)
         return;
     }
 
-    cliPrintLinef("Air unit: last request %d ms ago, %d requests in last 1 s window, %d MSPv2 requests total",
-            (int)(millis() - videoLinkAirUnitLastSeenMs()), (int)videoLinkPollRequestsLastWindow(), (int)videoLinkPollV2RequestsTotal());
-    cliPrintLine("cmd  last1s     total");
+    cliPrintLinef("Air unit: last request %d ms ago, %d requests in last 1 s window",
+            (int)(millis() - videoLinkAirUnitLastSeenMs()), (int)videoLinkPollRequestsLastWindow());
+    cliPrintLine("cmd    last1s  (commands ever polled; counts saturate at 255)");
     for (unsigned cmd = 0; cmd < VIDEO_LINK_POLL_CMD_SLOTS; cmd++) {
-        const uint32_t total = videoLinkPollCountTotal(cmd);
-        if (total > 0) {
-            cliPrintLinef("%3d  %6d  %8d", cmd, videoLinkPollCountLastWindow(cmd), (int)total);
+        if (videoLinkPollSeenEver(cmd)) {
+            cliPrintLinef("%5d  %6d", cmd, videoLinkPollCountLastWindow(cmd));
+        }
+    }
+    for (unsigned i = 0; i < VIDEO_LINK_POLL_V2_SLOTS; i++) {
+        uint16_t cmd;
+        const uint8_t count = videoLinkPollV2LastWindow(i, &cmd);
+        if (count > 0) {
+            cliPrintLinef("%5d  %6d  (MSPv2)", cmd, count);
         }
     }
 }

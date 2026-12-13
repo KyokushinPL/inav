@@ -49,11 +49,14 @@ static videoLinkCause_e rawCause = VIDEO_LINK_CAUSE_NONE;
 static timeMs_t lastRawUpMs;
 static timeMs_t lastRawDownMs;
 
-// Air unit polling statistics
-static uint16_t pollCountCurrent[VIDEO_LINK_POLL_CMD_SLOTS];
-static uint16_t pollCountLast[VIDEO_LINK_POLL_CMD_SLOTS];
-static uint32_t pollCountTotal[VIDEO_LINK_POLL_CMD_SLOTS];
-static uint32_t pollV2Total;
+// Air unit polling statistics (~600 bytes of RAM, counts saturate at 255 per 1 s window)
+static uint8_t pollCountCurrent[VIDEO_LINK_POLL_CMD_SLOTS];
+static uint8_t pollCountLast[VIDEO_LINK_POLL_CMD_SLOTS];
+static uint8_t pollSeenEver[VIDEO_LINK_POLL_CMD_SLOTS / 8];
+static uint16_t pollV2CmdCurrent[VIDEO_LINK_POLL_V2_SLOTS];
+static uint8_t pollV2CountCurrent[VIDEO_LINK_POLL_V2_SLOTS];
+static uint16_t pollV2CmdLast[VIDEO_LINK_POLL_V2_SLOTS];
+static uint8_t pollV2CountLast[VIDEO_LINK_POLL_V2_SLOTS];
 static uint32_t pollRequestsLast;
 static timeMs_t pollWindowStartMs;
 
@@ -73,17 +76,24 @@ void videoLinkOnAirUnitRequest(uint16_t cmd)
     airUnitSeen = true;
     airUnitLastMs = millis();
 
-    uint8_t slot = 0;
     if (cmd < VIDEO_LINK_POLL_CMD_SLOTS) {
-        slot = cmd;
-    } else {
-        pollV2Total++;
+        if (pollCountCurrent[cmd] < UINT8_MAX) {
+            pollCountCurrent[cmd]++;
+        }
+        pollSeenEver[cmd / 8] |= (1 << (cmd % 8));
+        return;
     }
 
-    if (pollCountCurrent[slot] < UINT16_MAX) {
-        pollCountCurrent[slot]++;
+    // MSPv2-only id: keep a small table of distinct ids for this window
+    for (int i = 0; i < VIDEO_LINK_POLL_V2_SLOTS; i++) {
+        if (pollV2CountCurrent[i] == 0 || pollV2CmdCurrent[i] == cmd) {
+            pollV2CmdCurrent[i] = cmd;
+            if (pollV2CountCurrent[i] < UINT8_MAX) {
+                pollV2CountCurrent[i]++;
+            }
+            return;
+        }
     }
-    pollCountTotal[slot]++;
 }
 
 static void videoLinkUpdatePollStats(timeMs_t currentTimeMs)
@@ -95,6 +105,9 @@ static void videoLinkUpdatePollStats(timeMs_t currentTimeMs)
 
     memcpy(pollCountLast, pollCountCurrent, sizeof(pollCountLast));
     memset(pollCountCurrent, 0, sizeof(pollCountCurrent));
+    memcpy(pollV2CmdLast, pollV2CmdCurrent, sizeof(pollV2CmdLast));
+    memcpy(pollV2CountLast, pollV2CountCurrent, sizeof(pollV2CountLast));
+    memset(pollV2CountCurrent, 0, sizeof(pollV2CountCurrent));
 
     // Summarise the window for the blackbox / configurator debug view:
     // [0] requests in last 1 s window
@@ -108,8 +121,16 @@ static void videoLinkUpdatePollStats(timeMs_t currentTimeMs)
     uint16_t topCmd[4] = { 0, 0, 0, 0 };
     uint16_t topCount[4] = { 0, 0, 0, 0 };
 
-    for (unsigned cmd = 0; cmd < VIDEO_LINK_POLL_CMD_SLOTS; cmd++) {
-        const uint16_t count = pollCountLast[cmd];
+    for (unsigned i = 0; i < VIDEO_LINK_POLL_CMD_SLOTS + VIDEO_LINK_POLL_V2_SLOTS; i++) {
+        uint16_t cmd;
+        uint16_t count;
+        if (i < VIDEO_LINK_POLL_CMD_SLOTS) {
+            cmd = i;
+            count = pollCountLast[i];
+        } else {
+            cmd = pollV2CmdLast[i - VIDEO_LINK_POLL_CMD_SLOTS];
+            count = pollV2CountLast[i - VIDEO_LINK_POLL_CMD_SLOTS];
+        }
         if (count == 0) {
             continue;
         }
@@ -117,14 +138,14 @@ static void videoLinkUpdatePollStats(timeMs_t currentTimeMs)
         distinct++;
         fingerprint = (fingerprint ^ cmd) * 16777619u;
 
-        for (int i = 0; i < 4; i++) {
-            if (count > topCount[i]) {
-                for (int j = 3; j > i; j--) {
+        for (int t = 0; t < 4; t++) {
+            if (count > topCount[t]) {
+                for (int j = 3; j > t; j--) {
                     topCount[j] = topCount[j - 1];
                     topCmd[j] = topCmd[j - 1];
                 }
-                topCount[i] = count;
-                topCmd[i] = cmd;
+                topCount[t] = count;
+                topCmd[t] = cmd;
                 break;
             }
         }
@@ -290,24 +311,28 @@ uint8_t videoLinkGetLinkQuality(void)
     return lq;
 }
 
-uint16_t videoLinkPollCountLastWindow(uint8_t slot)
+uint8_t videoLinkPollCountLastWindow(uint8_t cmd)
 {
-    return pollCountLast[slot];
+    return pollCountLast[cmd];
 }
 
-uint32_t videoLinkPollCountTotal(uint8_t slot)
+bool videoLinkPollSeenEver(uint8_t cmd)
 {
-    return pollCountTotal[slot];
+    return pollSeenEver[cmd / 8] & (1 << (cmd % 8));
+}
+
+uint8_t videoLinkPollV2LastWindow(uint8_t index, uint16_t *cmd)
+{
+    if (index >= VIDEO_LINK_POLL_V2_SLOTS) {
+        return 0;
+    }
+    *cmd = pollV2CmdLast[index];
+    return pollV2CountLast[index];
 }
 
 uint32_t videoLinkPollRequestsLastWindow(void)
 {
     return pollRequestsLast;
-}
-
-uint32_t videoLinkPollV2RequestsTotal(void)
-{
-    return pollV2Total;
 }
 
 timeMs_t videoLinkAirUnitLastSeenMs(void)
