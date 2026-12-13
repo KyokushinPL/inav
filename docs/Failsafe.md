@@ -112,9 +112,9 @@ Time in deciseconds the video link must stay lost before it counts as RX loss. `
 
 Link quality in percent below which the video link counts as lost, for sources that report link quality. 0 (default) disables the check.
 
-### Checking the state
+### Bench testing
 
-The CLI command `vtxpoll` shows whether the video link is up, whether it is monitored, the cause of the last loss and when the air unit last polled the flight controller.
+The CLI command `vtxpoll` shows the video link state and a per-command histogram of the MSP requests made by the air unit. `debug_mode = VIDEO_LINK` logs, every second: `debug[0]` requests in the last second, `debug[1]` distinct command ids, `debug[2]` a fingerprint of the set of polled command ids, `debug[3]` ms since the last air unit request, `debug[4..7]` the four most polled commands as `(cmd << 16) | count`.
 
 ### Parameters relevant to **RTH** failsafe procedure
 

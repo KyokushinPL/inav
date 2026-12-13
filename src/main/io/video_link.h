@@ -91,6 +91,11 @@ bool videoLinkIsMonitoring(void);
 videoLinkCause_e videoLinkGetCause(void);
 uint8_t videoLinkGetLinkQuality(void);
 
-// Air unit liveness (see the CLI "vtxpoll" command)
+// Air unit polling statistics (bench testing aid, see DEBUG_VIDEO_LINK and the CLI "vtxpoll" command)
+#define VIDEO_LINK_POLL_CMD_SLOTS 256   // MSP v1 command ids; MSPv2 ids are folded into slot 0
+uint16_t videoLinkPollCountLastWindow(uint8_t slot);
+uint32_t videoLinkPollCountTotal(uint8_t slot);
+uint32_t videoLinkPollRequestsLastWindow(void);
+uint32_t videoLinkPollV2RequestsTotal(void);
 timeMs_t videoLinkAirUnitLastSeenMs(void);
 bool videoLinkAirUnitSeen(void);

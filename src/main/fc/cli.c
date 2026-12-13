@@ -239,7 +239,8 @@ static const char *debugModeNames[DEBUG_COUNT] = {
     "TERRAIN_NAV",
     "ESC",
     "FW_TURN",
-    "MAG"
+    "MAG",
+    "VIDEO_LINK"
 };
 
 /* Sensor names (used in lookup tables for *_hardware settings and in status
@@ -4449,7 +4450,15 @@ static void cliVtxPoll(char *cmdline)
         return;
     }
 
-    cliPrintLinef("Air unit: last request %d ms ago", (int)(millis() - videoLinkAirUnitLastSeenMs()));
+    cliPrintLinef("Air unit: last request %d ms ago, %d requests in last 1 s window, %d MSPv2 requests total",
+            (int)(millis() - videoLinkAirUnitLastSeenMs()), (int)videoLinkPollRequestsLastWindow(), (int)videoLinkPollV2RequestsTotal());
+    cliPrintLine("cmd  last1s     total");
+    for (unsigned cmd = 0; cmd < VIDEO_LINK_POLL_CMD_SLOTS; cmd++) {
+        const uint32_t total = videoLinkPollCountTotal(cmd);
+        if (total > 0) {
+            cliPrintLinef("%3d  %6d  %8d", cmd, videoLinkPollCountLastWindow(cmd), (int)total);
+        }
+    }
 }
 
 static void cliVersion(char *cmdline)
@@ -5201,7 +5210,7 @@ const clicmd_t cmdTable[] = {
     CLI_COMMAND_DEF("temp_sensor", "change temp sensor settings", NULL, cliTempSensor),
 #endif
     CLI_COMMAND_DEF("version", "show version", NULL, cliVersion),
-    CLI_COMMAND_DEF("vtxpoll", "show video link state", NULL, cliVtxPoll),
+    CLI_COMMAND_DEF("vtxpoll", "show video link state and air unit MSP poll statistics", NULL, cliVtxPoll),
 #if defined(NAV_NON_VOLATILE_WAYPOINT_STORAGE) && defined(NAV_NON_VOLATILE_WAYPOINT_CLI)
     CLI_COMMAND_DEF("wp", "waypoint list", NULL, cliWaypoints),
 #endif

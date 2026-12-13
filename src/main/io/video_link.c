@@ -18,16 +18,19 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "platform.h"
 
-#include "common/utils.h"
+#include "build/debug.h"
 
 #include "drivers/time.h"
 
 #include "flight/failsafe.h"
 
 #include "io/video_link.h"
+
+#define VIDEO_LINK_POLL_WINDOW_MS   1000
 
 typedef struct {
     bool seen;
@@ -46,6 +49,14 @@ static videoLinkCause_e rawCause = VIDEO_LINK_CAUSE_NONE;
 static timeMs_t lastRawUpMs;
 static timeMs_t lastRawDownMs;
 
+// Air unit polling statistics
+static uint16_t pollCountCurrent[VIDEO_LINK_POLL_CMD_SLOTS];
+static uint16_t pollCountLast[VIDEO_LINK_POLL_CMD_SLOTS];
+static uint32_t pollCountTotal[VIDEO_LINK_POLL_CMD_SLOTS];
+static uint32_t pollV2Total;
+static uint32_t pollRequestsLast;
+static timeMs_t pollWindowStartMs;
+
 void videoLinkOnStatusMessage(videoLinkSource_e source, const videoLinkStatus_t *status)
 {
     if (source >= VIDEO_LINK_SOURCE_COUNT || status == NULL) {
@@ -59,10 +70,73 @@ void videoLinkOnStatusMessage(videoLinkSource_e source, const videoLinkStatus_t 
 
 void videoLinkOnAirUnitRequest(uint16_t cmd)
 {
-    UNUSED(cmd);
-
     airUnitSeen = true;
     airUnitLastMs = millis();
+
+    uint8_t slot = 0;
+    if (cmd < VIDEO_LINK_POLL_CMD_SLOTS) {
+        slot = cmd;
+    } else {
+        pollV2Total++;
+    }
+
+    if (pollCountCurrent[slot] < UINT16_MAX) {
+        pollCountCurrent[slot]++;
+    }
+    pollCountTotal[slot]++;
+}
+
+static void videoLinkUpdatePollStats(timeMs_t currentTimeMs)
+{
+    if ((currentTimeMs - pollWindowStartMs) < VIDEO_LINK_POLL_WINDOW_MS) {
+        return;
+    }
+    pollWindowStartMs = currentTimeMs;
+
+    memcpy(pollCountLast, pollCountCurrent, sizeof(pollCountLast));
+    memset(pollCountCurrent, 0, sizeof(pollCountCurrent));
+
+    // Summarise the window for the blackbox / configurator debug view:
+    // [0] requests in last 1 s window
+    // [1] distinct command ids in last window
+    // [2] fingerprint of the set of polled command ids (changes when the set changes)
+    // [3] ms since last air unit request (refreshed every update, see below)
+    // [4..7] four most polled commands as (cmd << 16) | count
+    uint32_t total = 0;
+    uint32_t distinct = 0;
+    uint32_t fingerprint = 2166136261u; // FNV-1a over polled command ids
+    uint16_t topCmd[4] = { 0, 0, 0, 0 };
+    uint16_t topCount[4] = { 0, 0, 0, 0 };
+
+    for (unsigned cmd = 0; cmd < VIDEO_LINK_POLL_CMD_SLOTS; cmd++) {
+        const uint16_t count = pollCountLast[cmd];
+        if (count == 0) {
+            continue;
+        }
+        total += count;
+        distinct++;
+        fingerprint = (fingerprint ^ cmd) * 16777619u;
+
+        for (int i = 0; i < 4; i++) {
+            if (count > topCount[i]) {
+                for (int j = 3; j > i; j--) {
+                    topCount[j] = topCount[j - 1];
+                    topCmd[j] = topCmd[j - 1];
+                }
+                topCount[i] = count;
+                topCmd[i] = cmd;
+                break;
+            }
+        }
+    }
+    pollRequestsLast = total;
+
+    DEBUG_SET(DEBUG_VIDEO_LINK, 0, total);
+    DEBUG_SET(DEBUG_VIDEO_LINK, 1, distinct);
+    DEBUG_SET(DEBUG_VIDEO_LINK, 2, (int32_t)fingerprint);
+    for (int i = 0; i < 4; i++) {
+        DEBUG_SET(DEBUG_VIDEO_LINK, 4 + i, ((int32_t)topCmd[i] << 16) | topCount[i]);
+    }
 }
 
 static bool videoLinkStatusSourcesAllowed(videoLinkFailsafeMode_e mode)
@@ -136,6 +210,9 @@ static bool videoLinkRawIsUp(const timeMs_t currentTimeMs, videoLinkCause_e *cau
 
 void videoLinkUpdate(timeMs_t currentTimeMs)
 {
+    videoLinkUpdatePollStats(currentTimeMs);
+    DEBUG_SET(DEBUG_VIDEO_LINK, 3, airUnitSeen ? (int32_t)(currentTimeMs - airUnitLastMs) : -1);
+
     if (failsafeConfig()->failsafe_video_link == VIDEO_LINK_FAILSAFE_OFF) {
         videoUp = true;
         videoCause = VIDEO_LINK_CAUSE_NONE;
@@ -189,6 +266,26 @@ uint8_t videoLinkGetLinkQuality(void)
         }
     }
     return lq;
+}
+
+uint16_t videoLinkPollCountLastWindow(uint8_t slot)
+{
+    return pollCountLast[slot];
+}
+
+uint32_t videoLinkPollCountTotal(uint8_t slot)
+{
+    return pollCountTotal[slot];
+}
+
+uint32_t videoLinkPollRequestsLastWindow(void)
+{
+    return pollRequestsLast;
+}
+
+uint32_t videoLinkPollV2RequestsTotal(void)
+{
+    return pollV2Total;
 }
 
 timeMs_t videoLinkAirUnitLastSeenMs(void)
