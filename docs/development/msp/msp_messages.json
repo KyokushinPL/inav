@@ -6488,6 +6488,45 @@
             "notes": "Returns the stored GPS coordinates for all radar POIs (`radar_pois[i].gps`).",
             "description": "Provides the GPS positions (latitude, longitude, altitude) for each radar point of interest." 
         },
+        "MSP2_COMMON_SET_VIDEO_LINK_STATUS": {
+            "code": 4112,
+            "mspv": 2,
+            "request": {
+                "payload": [
+                    {
+                        "name": "version",
+                        "ctype": "uint8_t",
+                        "desc": "Payload version, must be 1"
+                    },
+                    {
+                        "name": "source",
+                        "ctype": "uint8_t",
+                        "desc": "Reporting device: 0 = air unit, 1 = goggle, 2 = ground station"
+                    },
+                    {
+                        "name": "flags",
+                        "ctype": "uint8_t",
+                        "desc": "Bit 0: video link up. Bit 1: recording",
+                        "units": "Bitmask"
+                    },
+                    {
+                        "name": "linkQuality",
+                        "ctype": "uint8_t",
+                        "desc": "Video link quality, 255 = unknown",
+                        "units": "%"
+                    },
+                    {
+                        "name": "rssi_dBm",
+                        "ctype": "uint8_t",
+                        "desc": "Video link RSSI (sent as positive, e.g. 70 means -70 dBm), 0 = unknown",
+                        "units": "-dBm"
+                    }
+                ]
+            },
+            "reply": null,
+            "notes": "Expects at least 5 bytes and `version` 1, otherwise returns an error. Feeds the video link monitor (`io/video_link.c`), which treats video link loss like RC link loss when `failsafe_video_link` is enabled. The link counts as lost if a source reports it down, reports link quality below `failsafe_video_min_lq`, or stops sending for 1 s. Accepted on any MSP port, including MSP over CRSF. This message expects **no reply** (`MSP_RESULT_NO_REPLY`).",
+            "description": "Pushes the FPV video link state (e.g. from goggles via an ELRS backpack) to the FC, sent periodically at 5-10 Hz."
+        },
         "MSP2_SENSOR_RANGEFINDER": {
             "code": 7937,
             "mspv": 2,
