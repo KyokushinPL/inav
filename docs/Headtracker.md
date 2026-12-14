@@ -20,6 +20,16 @@ The driver treats the full 1000 - 2000 µs span of a goggles channel as one full
 
 The output moves at most a fixed step per new sample, so a sudden jump in the input, or a recenter, takes about 0.3 s to cross the full range.
 
+## Gimbal requirements
+
+**3-axis gimbals** must have their motors or servos in this order, from the base to the camera: pan (yaw), then roll, then tilt (pitch), with the tilt motor next to the camera. This is the usual order of camera gimbals, also called yaw-roll-pitch or Z-X-Y (SimpleBGC calls it Camera-PITCH-ROLL-YAW). In this order, looking straight up or down is not a dead spot: there the roll motor moves the view sideways as fast as the head turns, so pan never has to spin. The dead spot moves to a 90° sideways tilt of the head. For a 3-axis gimbal, INAV sends the pan, roll and tilt angles for this order.
+
+A gimbal built pan, tilt, then roll on the camera has its dead spot straight up and down. Its roll can only turn the picture there, so near straight up or down it behaves like a 2-axis gimbal.
+
+**2-axis pan and tilt gimbals** have the dead spot straight up and down, however they are built. To keep pointing there, pan would have to turn faster than the head (2× at 60°, about 6× at 80°). INAV does not do that: the camera lags behind and catches up, so the picture does not swing (see [Tracker angle requirements](#tracker-angle-requirements)).
+
+To check a 3-axis gimbal on the bench, point the camera straight up with the tilt input, then move the roll input. The picture must slide sideways. If it only rotates, roll sits on the camera.
+
 # Safety
 
 * **Loss of signal.** The outputs go to neutral (servo center) when the head position cannot be trusted:
