@@ -24,7 +24,7 @@ Ratio 1: a ±180° head turn is full travel. Raise `headtracker_pan_ratio`, `hea
 # Safety
 
 * **Signal loss:** the outputs go to center. `SBUS`: no frame for 100 ms, or the failsafe flag. `DJI_RC`: no signal, invalid flight channels, or failsafe.
-* **Channel 0:** axis off, outputs 0 (1500 µs). Keep all three set, or the protections are off (except a tilt-only serial gimbal).
+* **Channel 0:** axis off, outputs 0 (1500 µs). Only set 0 if your tracker does NOT send that axis; if it doesn't, 0 is required. With an axis off, the camera can swing near straight up or down. A 3-axis tracker gives the best tracking on every gimbal, including 1- and 2-axis gimbals and pan servos.
 
 Check servo directions and end points on the bench, propeller removed.
 
@@ -51,6 +51,7 @@ set headtracker_pitch_channel = 14
 set headtracker_yaw_channel = 15
 set headtracker_roll_channel = 16
 set headtracker_sbus_mode = FAST
+set headtracker_reverse = NONE
 save
 ```
 
@@ -93,6 +94,7 @@ set headtracker_type = DJI_RC
 set headtracker_pitch_channel = 14
 set headtracker_yaw_channel = 15
 set headtracker_roll_channel = 16
+set headtracker_reverse = NONE
 save
 ```
 

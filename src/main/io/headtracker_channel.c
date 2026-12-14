@@ -339,7 +339,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     // the head comes back), or change to the other form where that is nearer the output;
     // prefer the form with roll upright. Near straight up the goggles' yaw and roll swing
     // although the head hardly turns: pan and roll move only with the head's own turns, and
-    // tilt aims at the gaze in the plane pan points in, so it goes on over the top.
+    // tilt aims at the gaze in the plane pan points in, so it goes on over the top. With an
+    // axis off, that swing looks like a real turn: a count more than a quarter turn past the
+    // end stop goes back a turn, so it can't stay stuck there.
     const float rad = 2 * M_PIf / HT_CIRCLE;
     int16_t pose[3];
     int32_t angle[3];
@@ -347,6 +349,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     int32_t follow[3] = { HT_MAX_STEP, HT_MAX_STEP, HT_MAX_STEP };
     float limit = 0;                            // camera turn allowed this sample, counts
     bool allOn = htValid;
+    bool tracking = htValid;                    // every axis in use has started
     const uint8_t reverse = chCfg->reverse < ARRAYLEN(htReverseAxes) ? htReverseAxes[chCfg->reverse] : 0;
     for (int i = 0; i < 3; i++) {
         htAxis_t *a = &axes[i];
@@ -363,16 +366,16 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             pose[i] = htShortWay(-pose[i]);     // to the standard signs, before any of the maths below
         }
         allOn = allOn && on;
+        tracking = tracking && (a->started || !on);
     }
-    if (allOn) {
+    if (htValid) {
         // A frame in which the head would have turned more than 45° since all of the last
         // good ones is not the head (two bad frames may have passed as good). Like INAV with a bad
         // receiver value, keep the last good one, for at most MAX_INVALID_RX_PULSE_TIME; after that
         // the next new frame is judged again, so a held bad frame alone never moves the camera.
         // Pitch never jumps near straight up: its own step tells.
         const int32_t to[3] = { pose[0], pose[1], pose[2] };
-        const bool tracking = axes[0].started && axes[1].started && axes[2].started;
-        bool bad = tracking;
+        bool bad = tracking;   // an axis that is off counts as straight ahead and level
         for (int k = 0; k < HT_REFS; k++) {
             const int32_t ref[3] = { goodFrame[k][0], goodFrame[k][1], goodFrame[k][2] };
             bad = bad && htTurnBetween(ref, to) > HT_BAD_STEP * rad;
@@ -407,6 +410,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // A paused axis keeps its center; the head may have turned any way meanwhile, so
         // take the short way from it. The output is left where it is and catches up.
         angle[i] = a->started ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
+        if (!allOn && ABS(angle[i]) > HT_CIRCLE * 3 / 4) {
+            angle[i] -= angle[i] > 0 ? HT_CIRCLE : -HT_CIRCLE;
+        }
         fullPose = fullPose && allOn && a->started;
     }
     if ((mixed & 4) || mixed == 2) {
