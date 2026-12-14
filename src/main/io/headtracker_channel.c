@@ -31,18 +31,21 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <math.h>
 #include <string.h>
 
 #include "platform.h"
 
 #ifdef USE_HEADTRACKER
 
+#include "build/atomic.h"
 #include "build/debug.h"
 #include "common/maths.h"
 #include "common/utils.h"
 #include "config/parameter_group_ids.h"
 #include "drivers/headtracker_common.h"
 #include "drivers/io.h"
+#include "drivers/nvic.h"
 #include "drivers/serial.h"
 #if !defined(SITL_BUILD)
 #include "drivers/serial_uart.h"
@@ -68,6 +71,12 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 #define HT_CIRCLE           4096                    // one turn of the goggles' angle
 #define HT_ANGLE_LIMIT      (HT_CIRCLE * 16)        // keeps the unwrapped angle far from overflow
 #define HT_MAX_STEP         256                     // output change per new sample: full travel in about 0.3 s
+#define HT_TURN_GAIN        4                       // 2-axis pan may turn up to this times the head's turn: pointing needs 1/cos(pitch), 3.9 at 75 deg
+#define HT_FOLLOW_GAIN      1.5f                    // roll: this times the head's twist; pan and roll: this times its whole rotation, less when steep
+#define HT_GOGGLES_STEP     4                       // the goggles' angle steps (about 0.35 deg): a smaller turn is not taken as one
+#define HT_FOLLOW_SLACK     2                       // plus this per sample, so the output still meets a still head
+#define HT_UPRIGHT_WEIGHT   4                       // of the goggles' two forms, prefer the one with roll upright
+#define HT_BAD_STEP         (HT_CIRCLE / 8)         // no head turns 45 deg between two samples: such a frame is bad
 #define HT_SBUS_TIMEOUT_US  100000
 #define HT_SBUS_FLAGS       (SBUS_FRAME_SIZE - 2)   // flags byte, after the 22 channel bytes
 
@@ -77,9 +86,10 @@ typedef struct {
     int16_t output;     // what the servos and the gimbal see
     uint8_t channel;    // the channel that angle was measured on
     bool started;
-    bool recentering;   // a recenter whose output has not had a new sample since
+    bool catchUp;       // after a start or recenter: full step limit until the output gets there
 } htAxis_t;
 
+static bool badFrame;   // the last sample was ignored as bad: a second one in a row is real
 static htAxis_t axes[3];                                // pan, tilt, roll
 static headTrackerDevType_e htType = HEADTRACKER_NONE;  // set once the backend works
 static bool htValid;
@@ -131,11 +141,10 @@ static void htSbusReceive(uint16_t c, void *data)
             if (sbusRx.buffer[HT_SBUS_FLAGS] & SBUS_FLAG_FAILSAFE_ACTIVE) {
                 sbusRx.failsafeFrames++;
             }
-            if (!__atomic_load_n(&sbusRx.frameDone, __ATOMIC_ACQUIRE)) {
-                memcpy(sbusRx.frame, sbusRx.buffer, SBUS_FRAME_SIZE);
-                sbusRx.frameUs = now;
-                __atomic_store_n(&sbusRx.frameDone, true, __ATOMIC_RELEASE);
-            }
+            // Always the newest frame: the task copies it with this interrupt held off.
+            memcpy(sbusRx.frame, sbusRx.buffer, SBUS_FRAME_SIZE);
+            sbusRx.frameUs = now;
+            sbusRx.frameDone = true;
         }
     }
 }
@@ -174,18 +183,26 @@ static bool htSbusAgeOk(timeUs_t now)
 static bool htSbusTakeFrame(const uint8_t channel[3], bool *newSample)
 {
     bool restart = false;
-    if (__atomic_load_n(&sbusRx.frameDone, __ATOMIC_ACQUIRE)) {
-        restart = !sbusAlive || !htSbusAgeOk(sbusRx.frameUs);
-        *newSample = sampleNeeded || !(sbusRx.frame[HT_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
+    uint8_t frame[SBUS_FRAME_SIZE];
+    bool got = false;
+    timeUs_t frameUs = 0;
+    ATOMIC_BLOCK(NVIC_PRIO_SERIALUART) {
+        got = sbusRx.frameDone;
+        memcpy(frame, sbusRx.frame, SBUS_FRAME_SIZE);
+        frameUs = sbusRx.frameUs;
+        sbusRx.frameDone = false;
+    }
+    if (got) {
+        restart = !sbusAlive || !htSbusAgeOk(frameUs);
+        *newSample = sampleNeeded || !(frame[HT_SBUS_FLAGS] & SBUS_FLAG_SIGNAL_LOSS);
         for (int i = 0; i < 3; i++) {
             if (channel[i] >= 1 && channel[i] <= 16
-                && htSbusAngle(sbusRx.frame, channel[i]) != htSbusAngle(sbusFrame, channel[i])) {
+                && htSbusAngle(frame, channel[i]) != htSbusAngle(sbusFrame, channel[i])) {
                 *newSample = true;
             }
         }
-        memcpy(sbusFrame, sbusRx.frame, SBUS_FRAME_SIZE);
-        sbusFrameUs = sbusRx.frameUs;
-        __atomic_store_n(&sbusRx.frameDone, false, __ATOMIC_RELEASE);
+        memcpy(sbusFrame, frame, SBUS_FRAME_SIZE);
+        sbusFrameUs = frameUs;
         sbusAlive = true;
     }
     // Read the failsafe count and the clock after the mailbox. Once stale, or after a failsafe
@@ -206,35 +223,25 @@ static bool htLinkOk(void)
     return rxIsReceivingSignal() && rxAreFlightChannelsValid() && !failsafeIsActive();
 }
 
-static void htTrackAxis(htAxis_t *a, int16_t raw, bool setZero, bool newSample)
+// 1000 and 2000 us are the same head angle: the shortest way round.
+// On an ordinary RC channel a full-range jump becomes a 1-count step.
+static int32_t htShortWay(int32_t step)
 {
-    if (a->started) {
-        // 1000 and 2000 us are the same head angle: take the shortest way round.
-        // On an ordinary RC channel a full-range jump becomes a 1-count step.
-        int32_t step = raw - a->lastRaw;
-        if (step > HT_CIRCLE / 2) {
-            step -= HT_CIRCLE;
-        } else if (step < -HT_CIRCLE / 2) {
-            step += HT_CIRCLE;
-        }
-        a->angle = constrain(a->angle + step, -HT_ANGLE_LIMIT, HT_ANGLE_LIMIT);
-    } else {
-        // Output is left as it is: neutral after an off axis, a pause or at boot, or where a
-        // remapped axis was, so the step limit below carries it to the new pose. The center is
-        // kept; the head may have turned any way meanwhile, so take the short way from it.
-        a->angle = ((raw - a->lastRaw + a->angle) % HT_CIRCLE + HT_CIRCLE * 3 / 2) % HT_CIRCLE - HT_CIRCLE / 2;
-        a->started = true;
-    }
+    return ((step % HT_CIRCLE) + HT_CIRCLE * 3 / 2) % HT_CIRCLE - HT_CIRCLE / 2;
+}
+
+static void htTrackAxis(htAxis_t *a, int16_t raw, int32_t angle, bool setZero, bool newSample, int32_t follow, int32_t aim)
+{
+    a->catchUp = a->catchUp || setZero || !a->started;
+    a->started = true;
     a->lastRaw = raw;
-    if (setZero) {
-        a->angle = 0;           // the new center; the angle limit now counts from here
-    }
-    // The output moves at most HT_MAX_STEP per new sample. A held sample moves it
-    // only to finish a recenter: the held angle is then 0, so the target is the center.
-    a->recentering = (a->recentering || setZero) && !newSample;
-    const int32_t maxStep = newSample || a->recentering ? HT_MAX_STEP : 0;
-    const int32_t target = constrain(a->angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
+    a->angle = setZero ? 0 : constrain(angle, -HT_ANGLE_LIMIT, HT_ANGLE_LIMIT);  // a recenter makes this the center
+    // After a start or recenter the output goes to the head at full speed, otherwise
+    // no faster than follow allows; a held sample moves it only to finish that.
+    const int32_t maxStep = a->catchUp ? HT_MAX_STEP : newSample ? MIN(follow, HT_MAX_STEP) : 0;
+    const int32_t target = constrain(a->angle + aim, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
     a->output += constrain(target - a->output, -maxStep, maxStep);
+    a->catchUp = a->catchUp && a->output != target;
 }
 
 static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
@@ -262,21 +269,120 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     recenterPending = !htValid && recenterEdge && cfg->devType == htType;
     prevRecenter = recenter;
 
+    // Past straight up or down the goggles give the same head pose in another form: yaw and
+    // roll half a turn away, pitch mirrored. With all three axes on, go on in the form that
+    // continues the last sample (counting turns, so an axis past its end stays there until
+    // the head comes back), or change to the other form where that is nearer the output;
+    // prefer the form with roll upright. Near straight up the goggles' yaw and roll swing
+    // although the head hardly turns: pan and roll move only with the head's own turns, and
+    // tilt aims at the gaze in the plane pan points in, so it goes on over the top.
+    const float rad = 2 * M_PIf / HT_CIRCLE;
+    int16_t pose[3];
+    int32_t angle[3];
+    bool fullPose = htValid;
+    int32_t follow[3] = { HT_MAX_STEP, HT_MAX_STEP, HT_MAX_STEP };
+    float limit3 = 0, limit2 = 0;               // camera turn allowed this sample (3-axis, 2-axis), counts
     for (int i = 0; i < 3; i++) {
-        if (axes[i].channel != channel[i]) {
+        htAxis_t *a = &axes[i];
+        if (a->channel != channel[i]) {
             // Another channel is another measurement: never unwrap across the two.
-            axes[i].channel = channel[i];
-            axes[i].angle = axes[i].lastRaw;    // starts at the channel's own center
-            axes[i].started = false;
-            axes[i].recentering = false;
+            a->channel = channel[i];
+            a->angle = a->lastRaw;      // starts at the channel's own center
+            a->started = false;
         }
+        const bool on = channel[i] != 0 && channel[i] <= channelCount;
+        pose[i] = on ? (sbus ? htSbusAngle(sbusFrame, channel[i]) : htAngle(rxGetChannelValue(channel[i] - 1))) : 0;
+        // A paused axis keeps its center; the head may have turned any way meanwhile, so
+        // take the short way from it. The output is left where it is and catches up.
+        angle[i] = a->started ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
+        fullPose = fullPose && on && a->started;
+    }
+    if (fullPose) {
+        const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };
+        int32_t step[2] = { 0, 0 };
+        for (int i = 0; i < 3; i++) {
+            step[0] += ABS(htShortWay(pose[i] - axes[i].lastRaw));
+            step[1] += ABS(htShortWay(twin[i] - axes[i].lastRaw));
+        }
+        const int16_t *near = step[1] < step[0] ? twin : pose;
+        const int16_t *far = step[1] < step[0] ? pose : twin;
+        int32_t other[3];
+        int32_t cost[2] = { 0, 0 };
+        for (int i = 0; i < 3; i++) {
+            const htAxis_t *a = &axes[i];
+            angle[i] = a->angle + htShortWay(near[i] - a->lastRaw);
+            other[i] = a->output + htShortWay(far[i] - a->lastRaw + a->angle - a->output);
+            cost[0] += ABS(angle[i] - a->output);
+            cost[1] += ABS(other[i] - a->output);
+        }
+        // The head's turn since the last sample: about the vertical, about its own up axis
+        // (the gaze now against the head's side axis before: exact also where the goggles'
+        // angles swing) and about its view.
+        const float yaw = htShortWay(near[0] - axes[0].lastRaw) * rad;
+        const float pitch = htShortWay(near[1] - axes[1].lastRaw) * rad;
+        const float roll = htShortWay(near[2] - axes[2].lastRaw) * rad;
+        const float sinP = sin_approx(near[1] * rad);
+        const float cosP = cos_approx(near[1] * rad);
+        // The tracker sends yaw, pitch and roll in the standard aviation order and signs.
+        const float vert = fabsf(yaw - roll * sinP);
+        const float spin = fabsf(roll - yaw * sinP);
+        const float y0 = axes[0].lastRaw * rad, p0 = axes[1].lastRaw * rad, r0 = axes[2].lastRaw * rad;
+        const float gx = cos_approx(near[0] * rad) * cosP, gy = sin_approx(near[0] * rad) * cosP;
+        const float sideFlat = cos_approx(r0) * (gy * cos_approx(y0) - gx * sin_approx(y0));
+        const float sideTilt = sin_approx(r0) * ((gx * cos_approx(y0) + gy * sin_approx(y0)) * sin_approx(p0) - sinP * cos_approx(p0));
+        const float up = fabsf(sideFlat + sideTilt);
+        const float whole = sqrtf(pitch * pitch + yaw * cosP * yaw * cosP + spin * spin);
+        const float steep = whole * cosP * cosP;
+        // Never turn the camera more than the head: a 3-axis camera by its whole rotation, a
+        // 2-axis one by HT_TURN_GAIN times the head's turn (what pointing needs up to 75 deg).
+        limit3 = whole / rad + HT_FOLLOW_SLACK;
+        limit2 = MAX(HT_TURN_GAIN * MAX(vert, up), whole) / rad + HT_FOLLOW_SLACK;
+        // Pan moves with the head's turn about the vertical or its own up axis, roll with its
+        // twist and with what pan's move takes; both also with the head's whole rotation, the
+        // less the steeper it looks, so they catch up on the way back down. Tilt aims (below).
+        follow[0] = (HT_TURN_GAIN * MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + HT_FOLLOW_SLACK;
+        follow[2] = HT_FOLLOW_GAIN * (spin + steep) / rad + HT_FOLLOW_SLACK;
+        if (cost[1] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(other[2])) < cost[0] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(angle[2]))) {
+            memcpy(angle, other, sizeof(angle));
+            near = far;
+        }
+        memcpy(pose, near, sizeof(pose));
+        // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were.
+        badFrame = whole > HT_BAD_STEP * rad && !badFrame;
+        if (badFrame) {
+            for (int i = 0; i < 3; i++) {
+                if (i != 1 || fabsf(pitch) > HT_BAD_STEP * rad) {
+                    pose[i] = axes[i].lastRaw;
+                    angle[i] = axes[i].angle;
+                }
+            }
+            limit3 = limit2 = fabsf(pitch) / rad + HT_FOLLOW_SLACK;
+        }
+        follow[2] += MIN(ABS(constrain(angle[0], HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[0].output), follow[0]) * fabsf(sinP);
+    }
+
+    const int32_t before[3] = { axes[0].output, axes[1].output, axes[2].output };
+    const bool jump = setZero || axes[0].catchUp || axes[1].catchUp || axes[2].catchUp;
+    for (int i = 0; i < 3; i++) {
         if (channel[i] == 0 || channel[i] > channelCount || !htValid) {
             axes[i].started = false;    // off or paused: exactly neutral until the next sample
             axes[i].output = 0;
-            axes[i].recentering = false;
         } else {
-            const int16_t raw = sbus ? htSbusAngle(sbusFrame, channel[i]) : htAngle(rxGetChannelValue(channel[i] - 1));
-            htTrackAxis(&axes[i], raw, setZero, newSample);
+            // Tilt aims at the gaze in the plane pan points in: the same as the goggles' pitch
+            // while pan follows, and over the top instead of a swing while pan holds back.
+            const float lag = (constrain(axes[0].angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[0].output) * rad;
+            const int32_t aim = fullPose && i == 1 ? htShortWay(lrintf(atan2_approx(sin_approx(pose[1] * rad), cos_approx(pose[1] * rad) * cos_approx(lag)) / rad) - pose[1]) : 0;
+            htTrackAxis(&axes[i], pose[i], angle[i], setZero, newSample, follow[i], aim);
+        }
+    }
+
+    if (fullPose && !jump) {
+        const float p = axes[0].output - before[0], t = axes[1].output - before[1], r = axes[2].output - before[2];
+        const float c3 = p * p + t * t + r * r - 2 * p * r * sin_approx((axes[1].output + before[1]) * rad / 2);
+        const float c2 = p * p + t * t;
+        const float k = MIN(MIN(limit3 / sqrtf(MAX(c3, 1)), limit2 / sqrtf(MAX(c2, 1))), 1);
+        for (int i = 0; i < 3; i++) {
+            axes[i].output = before[i] + lrintf((axes[i].output - before[i]) * k);
         }
     }
 

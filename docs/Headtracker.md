@@ -71,7 +71,19 @@ save
 
 ## Other SBUS head trackers
 
-Only DJI Goggles 3 / N3 are tested. Another tracker should work if it sends standard SBUS (25-byte frames starting with `0x0F`, 8E2, 100000 or 200000 baud) with each head axis on its own channel: 1500 µs straight ahead, 1000 - 2000 µs for one full turn. Set `headtracker_sbus_mode` and the three channel settings to match.
+Only DJI Goggles 3 / N3 are tested. Another tracker should work if it sends standard SBUS (25-byte frames starting with `0x0F`, 8E2, 100000 or 200000 baud) with each head axis on its own channel: 1500 µs straight ahead, 1000 - 2000 µs for one full turn. Set `headtracker_sbus_mode` and the three channel settings to match. It must also send its angles as described in [Tracker angle requirements](#tracker-angle-requirements).
+
+## Tracker angle requirements
+
+This applies to `SBUS` and `DJI_RC`. With all three axes on, looking past straight up or down works without camera swings only if the tracker sends its angles the standard aviation way:
+
+* **Order:** yaw, then pitch, then roll (Z-Y-X). Pan is the turn left or right, tilt is the look up or down (at most ±90° as sent, past that the tracker turns pan and roll by half a turn), roll is the tilt of the head to the side.
+* **Signs:** standard. To check on the bench, look up or down about 80° and turn your head a little left and right about its own axis, watching the three channels (for example in the Receiver tab with `DJI_RC`). While the tilt channel is above 1500 µs, pan and roll must move the same way; while it is below 1500 µs, opposite ways.
+* **Scale:** one full turn over the 1000 - 2000 µs range, as above.
+
+DJI Goggles 3 / N3 turn pan and roll by half a turn past straight up, as this order does; check their signs as above. A tracker that does not meet these requirements still tracks normally away from straight up or down. Near straight up or down, its camera can swing (less than without this handling), or point some degrees off until the head comes back down.
+
+With all three axes on, the camera never turns faster than the head, except for pan: when you look up or down steeply, a 2-axis gimbal must pan faster than the head turns to keep pointing (2× at 60°, about 4× at 75°), so pan may turn up to 4× the head's turn. A single frame in which the head would have turned more than 45° is ignored for pan and roll.
 
 # Setup with DJI_RC
 
