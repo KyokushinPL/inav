@@ -357,7 +357,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     if (allOn) {
         // A frame in which the head would have turned more than 45° since all of the last
         // good ones is not the head (two bad frames may have passed as good). Like INAV with a bad
-        // receiver value, keep the last good one, for at most MAX_INVALID_RX_PULSE_TIME.
+        // receiver value, keep the last good one, for at most MAX_INVALID_RX_PULSE_TIME; after that
+        // the next new frame is judged again, so a held bad frame alone never moves the camera.
         // Pitch never jumps near straight up: its own step tells.
         const int32_t to[3] = { pose[0], pose[1], pose[2] };
         const bool tracking = axes[0].started && axes[1].started && axes[2].started;
@@ -366,7 +367,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             const int32_t ref[3] = { goodFrame[k][0], goodFrame[k][1], goodFrame[k][2] };
             bad = bad && htTurnBetween(ref, to) > HT_BAD_STEP * rad;
         }
-        if (bad && cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME)) {
+        if (bad && (!newSample || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
             pose[0] = goodFrame[0][0];
             pose[1] = ABS(htShortWay(pose[1] - goodFrame[0][1])) > HT_BAD_STEP ? goodFrame[0][1] : pose[1];
             pose[2] = goodFrame[0][2];
