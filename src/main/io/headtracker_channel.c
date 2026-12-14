@@ -439,7 +439,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         const float up = fabsf(sideFlat + sideTilt);
         const float whole = sqrtf(pitch * pitch + yaw * cosP * yaw * cosP + spin * spin);
         const float steep = whole * cosP * cosP;
-        // Never turn the camera more than the head, whether it has 3 axes or only pan and tilt.
+        // Never turn the camera more than the head (plus the slack, so a lagging camera still meets a
+        // still head), whether it has 3 axes or only pan and tilt.
         const int32_t from[3] = { axes[0].lastRaw, axes[1].lastRaw, axes[2].lastRaw }, to[3] = { near[0], near[1], near[2] };
         limit = htTurnBetween(from, to) / rad + HT_FOLLOW_SLACK;
         // Pan moves with the head's turn about the vertical or its own up axis, roll with its
