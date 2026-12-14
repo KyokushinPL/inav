@@ -387,6 +387,12 @@ bool rxAreFlightChannelsValid(void)
     return rxFlightChannelsValid;
 }
 
+// Counts the samples processed: one per received frame, so a reader can tell a new frame from a held one.
+uint8_t rxGetSampleIndex(void)
+{
+    return rcSampleIndex;
+}
+
 void suspendRxSignal(void)
 {
     failsafeOnRxSuspend();

@@ -90,7 +90,7 @@ typedef struct {
 } htAxis_t;
 
 static bool badFrame;       // the last frame was ignored as bad: a second one in a row is real
-static int16_t lastIn[3];   // DJI_RC: the angles last read (INAV does not say when a receiver frame arrives)
+static uint8_t lastRxSample; // DJI_RC: INAV's receiver sample count at the last task run
 static htAxis_t axes[3];                                // pan, tilt, roll
 static headTrackerDevType_e htType = HEADTRACKER_NONE;  // set once the backend works
 static bool htValid;
@@ -255,8 +255,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     // A channel above what the active source carries turns that axis off (below).
     const uint8_t channelCount = sbus ? 16 : MIN(rxRuntimeConfig.channelCount, MAX_SUPPORTED_RC_CHANNEL_COUNT);
 
-    // DJI_RC: the receiver holds its last value between frames; every task tick is a sample.
-    bool newSample = !sbus;
+    // DJI_RC: a sample is each frame INAV's receiver code has processed since the last run.
+    bool newSample = !sbus && rxGetSampleIndex() != lastRxSample;
+    lastRxSample = rxGetSampleIndex();
     const bool restart = sbus && htSbusTakeFrame(channel, &newSample);
     htValid = cfg->devType == htType && !restart && htLinkOk();
     sampleNeeded = !htValid || (sampleNeeded && !newSample);
@@ -298,9 +299,6 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         angle[i] = a->started ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
         fullPose = fullPose && on && a->started;
     }
-    // Judge each frame once, when it arrives: SBUS says when; with DJI_RC, new values mark it.
-    const bool fresh = sbus ? newSample : memcmp(pose, lastIn, sizeof(lastIn)) != 0;
-    memcpy(lastIn, pose, sizeof(lastIn));
     if (fullPose) {
         const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };
         int32_t step[2] = { 0, 0 };
@@ -350,16 +348,16 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // less the steeper it looks, so they catch up on the way back down. Tilt aims (below).
         follow[0] = (HT_TURN_GAIN * MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + HT_FOLLOW_SLACK;
         follow[2] = HT_FOLLOW_GAIN * (spin + steep) / rad + HT_FOLLOW_SLACK;
-        if (cost[1] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(other[2])) < cost[0] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(angle[2]))) {
+        // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were,
+        // also while it is held (no new frame yet). It never changes the form.
+        if (newSample) {
+            badFrame = big && !badFrame;
+        }
+        if (!badFrame && cost[1] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(other[2])) < cost[0] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(angle[2]))) {
             memcpy(angle, other, sizeof(angle));
             near = far;
         }
         memcpy(pose, near, sizeof(pose));
-        // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were,
-        // also while it is held (no new SBUS frame yet, or a receiver link slower than this task).
-        if (fresh) {
-            badFrame = big && !badFrame;
-        }
         if (badFrame) {
             for (int i = 0; i < 3; i++) {
                 if (i != 1 || fabsf(pitch) > HT_BAD_STEP * rad) {
