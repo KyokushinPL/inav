@@ -71,7 +71,6 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 #define HT_CIRCLE           4096                    // one turn of the goggles' angle
 #define HT_ANGLE_LIMIT      (HT_CIRCLE * 16)        // keeps the unwrapped angle far from overflow
 #define HT_MAX_STEP         256                     // output change per new sample: full travel in about 0.3 s
-#define HT_TURN_GAIN        4                       // 2-axis pan may turn up to this times the head's turn: pointing needs 1/cos(pitch), 3.9 at 75 deg
 #define HT_FOLLOW_GAIN      1.5f                    // roll: this times the head's twist; pan and roll: this times its whole rotation, less when steep
 #define HT_GOGGLES_STEP     4                       // the goggles' angle steps (about 0.35 deg): a smaller turn is not taken as one
 #define HT_FOLLOW_SLACK     2                       // plus this per sample, so the output still meets a still head
@@ -339,14 +338,13 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // The same with the pitch halfway through the step, to judge a frame: also right for a big turn.
         const float cosM = cos_approx(near[1] * rad - pitch / 2), twist = roll - yaw * sin_approx(near[1] * rad - pitch / 2);
         const bool big = sqrtf(pitch * pitch + yaw * cosM * yaw * cosM + twist * twist) > HT_BAD_STEP * rad;
-        // Never turn the camera more than the head: a 3-axis camera by its whole rotation, a
-        // 2-axis one by HT_TURN_GAIN times the head's turn (what pointing needs up to 75 deg).
+        // Never turn the camera more than the head, whether it has 3 axes or only pan and tilt.
         limit3 = whole / rad + HT_FOLLOW_SLACK;
-        limit2 = MAX(HT_TURN_GAIN * MAX(vert, up), whole) / rad + HT_FOLLOW_SLACK;
+        limit2 = MAX(MAX(vert, up), whole) / rad + HT_FOLLOW_SLACK;
         // Pan moves with the head's turn about the vertical or its own up axis, roll with its
         // twist and with what pan's move takes; both also with the head's whole rotation, the
         // less the steeper it looks, so they catch up on the way back down. Tilt aims (below).
-        follow[0] = (HT_TURN_GAIN * MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + HT_FOLLOW_SLACK;
+        follow[0] = (MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + HT_FOLLOW_SLACK;
         follow[2] = HT_FOLLOW_GAIN * (spin + steep) / rad + HT_FOLLOW_SLACK;
         // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were,
         // also while it is held (no new frame yet). It never changes the form.
