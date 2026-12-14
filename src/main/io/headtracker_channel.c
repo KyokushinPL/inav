@@ -92,7 +92,7 @@ typedef struct {
     bool catchUp;       // after a start or recenter: full step limit until the output gets there
 } htAxis_t;
 
-static int16_t goodFrame[HT_REFS][3];  // the goggles' last frames that the head can have made
+static int16_t goodFrame[HT_REFS][3];  // the goggles' last different frames that the head can have made
 static timeUs_t goodFrameUs;
 static uint8_t lastRxSample; // DJI_RC: INAV's receiver sample count at the last task run
 static htAxis_t axes[3];                                // pan, tilt, roll
@@ -300,7 +300,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     // A channel above what the active source carries turns that axis off (below).
     const uint8_t channelCount = sbus ? 16 : MIN(rxRuntimeConfig.channelCount, MAX_SUPPORTED_RC_CHANNEL_COUNT);
 
-    // DJI_RC: a sample is each frame INAV's receiver code has processed since the last run.
+    // DJI_RC: a sample is each run of INAV's receiver code since the last task run: each frame,
+    // and every 100 ms without one a repeat of the last values.
     bool newSample = !sbus && rxGetSampleIndex() != lastRxSample;
     lastRxSample = rxGetSampleIndex();
     const bool restart = sbus && htSbusTakeFrame(channel, &newSample);
@@ -359,11 +360,12 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             pose[1] = ABS(htShortWay(pose[1] - goodFrame[0][1])) > HT_BAD_STEP ? goodFrame[0][1] : pose[1];
             pose[2] = goodFrame[0][2];
         } else {
-            // Good, or still elsewhere after that: then start again from there, as after a pause.
+            // Good, or still elsewhere after that: then start again from there, as after a pause
+            // (the short way from the center: what came before may have been garbage).
             for (int i = 0; i < 3; i++) {
                 axes[i].started = axes[i].started && !bad;
             }
-            if (!tracking || newSample || bad) {
+            if (!tracking || memcmp(pose, goodFrame[0], sizeof(goodFrame[0])) != 0) {
                 for (int k = HT_REFS - 1; k > 0; k--) {
                     memcpy(goodFrame[k], tracking ? goodFrame[k - 1] : pose, sizeof(goodFrame[0]));  // a start forgets them all
                 }
