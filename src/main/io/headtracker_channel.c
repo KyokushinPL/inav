@@ -69,6 +69,7 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
     .yaw_channel = SETTING_HEADTRACKER_YAW_CHANNEL_DEFAULT,
     .roll_channel = SETTING_HEADTRACKER_ROLL_CHANNEL_DEFAULT,
     .sbus_mode = SETTING_HEADTRACKER_SBUS_MODE_DEFAULT,
+    .reverse = SETTING_HEADTRACKER_REVERSE_DEFAULT,
 );
 
 #define HT_CIRCLE           4096                    // one turn of the goggles' angle
@@ -96,6 +97,8 @@ static int16_t goodFrame[HT_REFS][3];  // the goggles' last different frames tha
 static timeUs_t goodFrameUs;
 static uint8_t lastRxSample; // DJI_RC: INAV's receiver sample count at the last task run
 static htAxis_t axes[3];                                // pan, tilt, roll
+// headtracker_reverse (headTrackerReverse_e) as axis bits: 1 pan, 2 tilt, 4 roll
+static const uint8_t htReverseAxes[] = { 0, 1, 2, 4, 1 | 2, 1 | 4, 2 | 4, 1 | 2 | 4 };
 static headTrackerDevType_e htType = HEADTRACKER_NONE;  // set once the backend works
 static bool htValid;
 static bool prevRecenter;
@@ -331,6 +334,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     int32_t follow[3] = { HT_MAX_STEP, HT_MAX_STEP, HT_MAX_STEP };
     float limit = 0;                            // camera turn allowed this sample, counts
     bool allOn = htValid;
+    const uint8_t reverse = chCfg->reverse < ARRAYLEN(htReverseAxes) ? htReverseAxes[chCfg->reverse] : 0;
     for (int i = 0; i < 3; i++) {
         htAxis_t *a = &axes[i];
         if (a->channel != channel[i]) {
@@ -341,6 +345,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         }
         const bool on = channel[i] != 0 && channel[i] <= channelCount;
         pose[i] = on ? (sbus ? htSbusAngle(sbusFrame, channel[i]) : htAngle(rxGetChannelValue(channel[i] - 1))) : 0;
+        if (reverse & (1 << i)) {
+            pose[i] = htShortWay(-pose[i]);     // to the standard signs, before any of the maths below
+        }
         allOn = allOn && on;
     }
     if (allOn) {
