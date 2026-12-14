@@ -256,11 +256,12 @@ static float htTurnBetween(const int32_t a[3], const int32_t b[3])
     return 2 * acos_approx(MIN(fabsf(q[0][0] * q[1][0] + q[0][1] * q[1][1] + q[0][2] * q[1][2] + q[0][3] * q[1][3]), 1));
 }
 
-// The head tracker inputs the servo mixer uses, as bits: 1 pan, 2 tilt, 4 roll. A 3-axis gimbal is
-// built pan, roll, tilt (see the docs): a rule for roll tells it from a 2-axis one.
+// The head axes the gimbal has, as bits: 1 pan, 2 tilt, 4 roll. A 3-axis gimbal is built pan, roll,
+// tilt (see the docs): a servo mixer rule for roll tells it from a 2-axis one. A serial gimbal (the
+// Walksnail GM series) has no rules and is built that way too.
 static uint8_t htMixedAxes(void)
 {
-    uint8_t mixed = 0;
+    uint8_t mixed = findSerialPortConfig(FUNCTION_GIMBAL) ? 4 : 0;
     for (int i = 0; i < MAX_SERVO_RULES && customServoMixers(i)->rate != 0; i++) {
         const uint8_t input = customServoMixers(i)->inputSource;
         if (input >= INPUT_HEADTRACKER_PAN && input <= INPUT_HEADTRACKER_ROLL) {
