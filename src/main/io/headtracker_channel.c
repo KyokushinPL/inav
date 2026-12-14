@@ -256,15 +256,18 @@ static float htTurnBetween(const int32_t a[3], const int32_t b[3])
     return 2 * acos_approx(MIN(fabsf(q[0][0] * q[1][0] + q[0][1] * q[1][1] + q[0][2] * q[1][2] + q[0][3] * q[1][3]), 1));
 }
 
-// A 3-axis gimbal is built pan, roll, tilt (see the docs). A mixer rule for roll tells it from a 2-axis one.
-static bool htRollMixed(void)
+// The head tracker inputs the servo mixer uses, as bits: 1 pan, 2 tilt, 4 roll. A 3-axis gimbal is
+// built pan, roll, tilt (see the docs): a rule for roll tells it from a 2-axis one.
+static uint8_t htMixedAxes(void)
 {
+    uint8_t mixed = 0;
     for (int i = 0; i < MAX_SERVO_RULES && customServoMixers(i)->rate != 0; i++) {
-        if (customServoMixers(i)->inputSource == INPUT_HEADTRACKER_ROLL) {
-            return true;
+        const uint8_t input = customServoMixers(i)->inputSource;
+        if (input >= INPUT_HEADTRACKER_PAN && input <= INPUT_HEADTRACKER_ROLL) {
+            mixed |= 1 << (input - INPUT_HEADTRACKER_PAN);
         }
     }
-    return false;
+    return mixed;
 }
 
 // The goggles' yaw, pitch, roll (Z-Y-X) as the pan, tilt, roll of a pan, roll, tilt gimbal (Z-X-Y):
@@ -382,7 +385,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             goodFrameUs = now;
         }
     }
-    const bool panRollTilt = allOn && htRollMixed();
+    const uint8_t mixed = htMixedAxes();
+    const bool panRollTilt = allOn && (mixed & 4);
     if (panRollTilt) {
         htPanRollTilt(pose);
     }
@@ -393,8 +397,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         angle[i] = a->started ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
         fullPose = fullPose && allOn && a->started;
     }
-    if (panRollTilt) {
-        fullPose = false;   // nothing to work around
+    if ((mixed & 4) || mixed == 2) {
+        fullPose = false;   // nothing to work around: a roll axis, or tilt alone (no pan to lag behind)
     }
     if (fullPose) {
         const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };

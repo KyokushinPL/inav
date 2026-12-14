@@ -28,6 +28,8 @@ A gimbal built pan, tilt, then roll on the camera does not meet this requirement
 
 **2-axis pan and tilt gimbals** have the dead spot straight up and down, however they are built. To keep pointing there, pan would have to turn faster than the head (2× at 60°, about 6× at 80°). INAV does not do that: the camera lags behind and catches up, so the picture does not swing (see [Tracker angle requirements](#tracker-angle-requirements)).
 
+**1-axis gimbals.** Keep all three head channels set, also for a single pan servo: INAV needs pitch and roll to keep pan steady near straight up and to tell bad frames. A channel set to 0 turns this off for all axes, and a pan servo can then swing near straight up. INAV takes a gimbal on the servo mixer as tilt-only (for example the Caddx GM1) when it has a `Head Tracker Tilt` rule and no `Head Tracker Pan` or `Head Tracker Roll` rule. Its tilt then follows the head's pitch. INAV cannot see the axes of a serial gimbal: for a tilt-only serial gimbal, set `headtracker_yaw_channel` and `headtracker_roll_channel` to 0.
+
 To check a 3-axis gimbal on the bench, point the camera straight up with the tilt input, then move the roll input. The picture must slide sideways. If it only rotates, roll sits on the camera.
 
 # Safety
