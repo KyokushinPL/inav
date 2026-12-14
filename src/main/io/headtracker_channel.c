@@ -368,9 +368,10 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             pose[2] = goodFrame[0][2];
         } else {
             // Good, or still elsewhere after that: then start again from there, as after a pause
-            // (the short way from the center: what came before may have been garbage).
+            // (the short way from the center: what came before may have been garbage). An axis
+            // past its end stop keeps its turns, so it stays there until the head comes back.
             for (int i = 0; i < 3; i++) {
-                axes[i].started = axes[i].started && !bad;
+                axes[i].started = axes[i].started && (!bad || ABS(axes[i].angle) > HEADTRACKER_RANGE_MAX);
             }
             if (!tracking || memcmp(pose, goodFrame[0], sizeof(goodFrame[0])) != 0) {
                 for (int k = HT_REFS - 1; k > 0; k--) {
