@@ -316,7 +316,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             const htAxis_t *a = &axes[i];
             angle[i] = a->angle + htShortWay(near[i] - a->lastRaw);
             other[i] = a->output + htShortWay(far[i] - a->lastRaw + a->angle - a->output);
-            cost[0] += ABS(angle[i] - a->output);
+            // Capped at a turn: an angle far past its end stop must not make the other form look nearer.
+            cost[0] += ABS(constrain(angle[i] - a->output, -HT_CIRCLE, HT_CIRCLE));
             cost[1] += ABS(other[i] - a->output);
         }
         // The head's turn since the last sample: about the vertical, about its own up axis
