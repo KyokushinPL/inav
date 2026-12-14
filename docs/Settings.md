@@ -2303,7 +2303,7 @@ Channel for headtracker pitch/tilt (1-based, 0 = off). Shared by DJI_RC (receive
 
 ### headtracker_reverse
 
-Head tracker axes that move the wrong way, for DJI_RC and SBUS. The right way: turning the head right, looking up and tilting it right all raise the channel value. DJI Goggles 3 and N3 already send this, so leave it on NONE. Change it only if an axis moves backwards in the Receiver tab (DJI_RC), or in the HEADTRACKER debug values with this on NONE (SBUS: these values come after it)
+Head tracker axes that move the wrong way, for DJI_RC and SBUS. The right way: turning the head right, looking up and tilting it right all raise the channel value. DJI Goggles 3 and N3 already send this, so leave it on NONE. Change it only if an axis moves backwards in the Receiver tab (DJI_RC) or in the HEADTRACKER debug values (SBUS)
 
 | Allowed Values |  |
 | --- | --- |

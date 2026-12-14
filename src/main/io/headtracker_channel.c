@@ -43,6 +43,7 @@
 #include "common/maths.h"
 #include "common/utils.h"
 #include "config/parameter_group_ids.h"
+#include "drivers/gimbal_common.h"
 #include "drivers/headtracker_common.h"
 #include "drivers/io.h"
 #include "drivers/nvic.h"
@@ -259,10 +260,14 @@ static float htTurnBetween(const int32_t a[3], const int32_t b[3])
 
 // The head axes the gimbal has, as bits: 1 pan, 2 tilt, 4 roll. A 3-axis gimbal is built pan, roll,
 // tilt (see the docs): a servo mixer rule for roll tells it from a 2-axis one. A serial gimbal (the
-// Walksnail GM series) has no rules and is built that way too.
+// Walksnail GM series) has no rules and is built that way too: it counts once it started at boot
+// and has the GIMBAL HEADTRACKER mode assigned, so it can follow the head.
 static uint8_t htMixedAxes(void)
 {
-    uint8_t mixed = findSerialPortConfig(FUNCTION_GIMBAL) ? 4 : 0;
+    uint8_t mixed = 0;
+#ifdef USE_SERIAL_GIMBAL
+    mixed = gimbalCommonIsReady(gimbalCommonDevice()) && isModeActivationConditionPresent(BOXGIMBALHTRK) ? 4 : 0;
+#endif
     for (int i = 0; i < MAX_SERVO_RULES && customServoMixers(i)->rate != 0; i++) {
         const uint8_t input = customServoMixers(i)->inputSource;
         if (input >= INPUT_HEADTRACKER_PAN && input <= INPUT_HEADTRACKER_ROLL) {
@@ -353,6 +358,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         }
         const bool on = channel[i] != 0 && channel[i] <= channelCount;
         pose[i] = on ? (sbus ? htSbusAngle(sbusFrame, channel[i]) : htAngle(rxGetChannelValue(channel[i] - 1))) : 0;
+        DEBUG_SET(DEBUG_HEADTRACKING, i, pose[i]);  // as the tracker sends it: to check its directions
         if (reverse & (1 << i)) {
             pose[i] = htShortWay(-pose[i]);     // to the standard signs, before any of the maths below
         }
@@ -443,8 +449,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         const float up = fabsf(sideFlat + sideTilt);
         const float whole = sqrtf(pitch * pitch + yaw * cosP * yaw * cosP + spin * spin);
         const float steep = whole * cosP * cosP;
-        // Never turn the camera more than the head (plus the slack, so a lagging camera still meets a
-        // still head), whether it has 3 axes or only pan and tilt.
+        // While it follows (not when tracking starts again or on a recenter: then the camera catches up
+        // at the fixed step), never turn the camera more than the head, plus the slack, so a lagging
+        // camera still meets a still head.
         const int32_t from[3] = { axes[0].lastRaw, axes[1].lastRaw, axes[2].lastRaw }, to[3] = { near[0], near[1], near[2] };
         limit = htTurnBetween(from, to) / rad + HT_FOLLOW_SLACK;
         // Pan moves with the head's turn about the vertical or its own up axis, roll with its
@@ -489,9 +496,6 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     dev->pan = axes[0].output;
     dev->tilt = axes[1].output;
     dev->roll = axes[2].output;
-    DEBUG_SET(DEBUG_HEADTRACKING, 0, dev->pan);
-    DEBUG_SET(DEBUG_HEADTRACKING, 1, dev->tilt);
-    DEBUG_SET(DEBUG_HEADTRACKING, 2, dev->roll);
     DEBUG_SET(DEBUG_HEADTRACKING, 3, sbusFrame[HT_SBUS_FLAGS]);
 }
 
