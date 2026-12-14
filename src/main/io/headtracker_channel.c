@@ -90,7 +90,6 @@ typedef struct {
 } htAxis_t;
 
 static bool badFrame;       // the last frame was ignored as bad: a second one in a row is real
-static bool unsure;         // a big step was taken as real without the next frame agreeing
 static int16_t lastIn[3];   // DJI_RC: the angles last read (INAV does not say when a receiver frame arrives)
 static htAxis_t axes[3];                                // pan, tilt, roll
 static headTrackerDevType_e htType = HEADTRACKER_NONE;  // set once the backend works
@@ -301,10 +300,6 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     }
     // Judge each frame once, when it arrives: SBUS says when; with DJI_RC, new values mark it.
     const bool fresh = sbus ? newSample : memcmp(pose, lastIn, sizeof(lastIn)) != 0;
-    int32_t settled = 0;        // how far this frame is from the last one read, ignored or not
-    for (int i = 0; i < 3; i++) {
-        settled += ABS(htShortWay(pose[i] - lastIn[i]));
-    }
     memcpy(lastIn, pose, sizeof(lastIn));
     if (fullPose) {
         const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };
@@ -360,16 +355,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were,
         // also while it is held (no new SBUS frame yet, or a receiver link slower than this task).
         if (fresh) {
-            // A second big step in a row is taken as real. If it agrees with the first (the
-            // goggles recentered), go there at full speed, but not after a big step taken
-            // without such agreement.
-            const bool big = whole > HT_BAD_STEP * rad;
-            const bool agrees = settled < HT_BAD_STEP;
-            for (int i = 0; i < 3; i++) {
-                axes[i].catchUp = axes[i].catchUp || (big && badFrame && agrees && !unsure);
-            }
-            unsure = big && (badFrame ? !agrees : unsure);
-            badFrame = big && !badFrame;
+            badFrame = whole > HT_BAD_STEP * rad && !badFrame;
         }
         if (badFrame) {
             for (int i = 0; i < 3; i++) {
