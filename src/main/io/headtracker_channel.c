@@ -338,6 +338,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         const float up = fabsf(sideFlat + sideTilt);
         const float whole = sqrtf(pitch * pitch + yaw * cosP * yaw * cosP + spin * spin);
         const float steep = whole * cosP * cosP;
+        // The same with the pitch halfway through the step, to judge a frame: also right for a big turn.
+        const float cosM = cos_approx(near[1] * rad - pitch / 2), twist = roll - yaw * sin_approx(near[1] * rad - pitch / 2);
+        const bool big = sqrtf(pitch * pitch + yaw * cosM * yaw * cosM + twist * twist) > HT_BAD_STEP * rad;
         // Never turn the camera more than the head: a 3-axis camera by its whole rotation, a
         // 2-axis one by HT_TURN_GAIN times the head's turn (what pointing needs up to 75 deg).
         limit3 = whole / rad + HT_FOLLOW_SLACK;
@@ -355,7 +358,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were,
         // also while it is held (no new SBUS frame yet, or a receiver link slower than this task).
         if (fresh) {
-            badFrame = whole > HT_BAD_STEP * rad && !badFrame;
+            badFrame = big && !badFrame;
         }
         if (badFrame) {
             for (int i = 0; i < 3; i++) {
