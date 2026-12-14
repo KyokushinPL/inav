@@ -298,10 +298,10 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         angle[i] = a->started ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
         fullPose = fullPose && on && a->started;
     }
+    // Judge each frame once, when it arrives: SBUS says when; with DJI_RC, new values mark it.
+    const bool fresh = sbus ? newSample : memcmp(pose, lastIn, sizeof(lastIn)) != 0;
+    memcpy(lastIn, pose, sizeof(lastIn));
     if (fullPose) {
-        // Judge each frame once, when it arrives: SBUS says when; with DJI_RC, new values mark it.
-        const bool fresh = sbus ? newSample : memcmp(pose, lastIn, sizeof(lastIn)) != 0;
-        memcpy(lastIn, pose, sizeof(lastIn));
         const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };
         int32_t step[2] = { 0, 0 };
         for (int i = 0; i < 3; i++) {
