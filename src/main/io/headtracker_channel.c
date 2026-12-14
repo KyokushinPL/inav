@@ -96,6 +96,7 @@ typedef struct {
 static int16_t goodFrame[HT_REFS][3];  // the goggles' last different frames that the head can have made
 static timeUs_t goodFrameUs;
 static uint8_t lastRxSample; // DJI_RC: INAV's receiver sample count at the last task run
+static uint8_t lastRxFrame;  // DJI_RC: and its new frame count
 static htAxis_t axes[3];                                // pan, tilt, roll
 // headtracker_reverse (headTrackerReverse_e) as axis bits: 1 pan, 2 tilt, 4 roll
 static const uint8_t htReverseAxes[] = { 0, 1, 2, 4, 1 | 2, 1 | 4, 2 | 4, 1 | 2 | 4 };
@@ -312,6 +313,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     bool newSample = !sbus && rxGetSampleIndex() != lastRxSample;
     lastRxSample = rxGetSampleIndex();
     const bool restart = sbus && htSbusTakeFrame(channel, &newSample);
+    // Only a new frame, not a repeat, can end the hold of a bad frame (below).
+    const bool newFrame = sbus ? newSample : rxGetFrameIndex() != lastRxFrame;
+    lastRxFrame = rxGetFrameIndex();
     htValid = cfg->devType == htType && !restart && htLinkOk();
     sampleNeeded = !htValid || (sampleNeeded && !newSample);
 
@@ -367,7 +371,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             const int32_t ref[3] = { goodFrame[k][0], goodFrame[k][1], goodFrame[k][2] };
             bad = bad && htTurnBetween(ref, to) > HT_BAD_STEP * rad;
         }
-        if (bad && (!newSample || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
+        if (bad && (!newFrame || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
             pose[0] = goodFrame[0][0];
             pose[1] = ABS(htShortWay(pose[1] - goodFrame[0][1])) > HT_BAD_STEP ? goodFrame[0][1] : pose[1];
             pose[2] = goodFrame[0][2];
