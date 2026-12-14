@@ -89,7 +89,8 @@ typedef struct {
     bool catchUp;       // after a start or recenter: full step limit until the output gets there
 } htAxis_t;
 
-static bool badFrame;   // the last sample was ignored as bad: a second one in a row is real
+static bool badFrame;       // the last frame was ignored as bad: a second one in a row is real
+static int16_t lastIn[3];   // DJI_RC: the angles last read (INAV does not say when a receiver frame arrives)
 static htAxis_t axes[3];                                // pan, tilt, roll
 static headTrackerDevType_e htType = HEADTRACKER_NONE;  // set once the backend works
 static bool htValid;
@@ -298,6 +299,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         fullPose = fullPose && on && a->started;
     }
     if (fullPose) {
+        // Judge each frame once, when it arrives: SBUS says when; with DJI_RC, new values mark it.
+        const bool fresh = sbus ? newSample : memcmp(pose, lastIn, sizeof(lastIn)) != 0;
+        memcpy(lastIn, pose, sizeof(lastIn));
         const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };
         int32_t step[2] = { 0, 0 };
         for (int i = 0; i < 3; i++) {
@@ -347,8 +351,11 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             near = far;
         }
         memcpy(pose, near, sizeof(pose));
-        // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were.
-        badFrame = whole > HT_BAD_STEP * rad && !badFrame;
+        // A bad frame: keep pan and roll (and tilt, if its own step is bad too) where they were,
+        // also while it is held (no new SBUS frame yet, or a receiver link slower than this task).
+        if (fresh) {
+            badFrame = whole > HT_BAD_STEP * rad && !badFrame;
+        }
         if (badFrame) {
             for (int i = 0; i < 3; i++) {
                 if (i != 1 || fabsf(pitch) > HT_BAD_STEP * rad) {
