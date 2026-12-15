@@ -96,7 +96,6 @@ set headtracker_type = DJI_RC
 set headtracker_pitch_channel = 14
 set headtracker_yaw_channel = 15
 set headtracker_roll_channel = 16
-set headtracker_reverse = NONE
 save
 ```
 
@@ -123,6 +122,6 @@ Each change of the mode, on or off, sets the current head position as center. Us
 * **`HEADTRACKER RECENTER` is not in the Modes tab.** Set `headtracker_type` to `SBUS` or `DJI_RC`, save and reconnect.
 * **SBUS: the outputs stay at center.** Check the UART, the RX wire, `headtracker_sbus_mode` and the inverter. With `debug_mode = HEADTRACKER`, debug 0 to 2 are pan, tilt and roll as received, debug 3 the SBUS flags.
 * **`HEADTRACKER_SBUS needs its own hardware UART with an RX pin and 8E2` in the CLI.** Pick another UART.
-* **A head channel moves the wrong way.** Receiver tab (`DJI_RC`) or debug 0 to 2 (`SBUS`): right, up and right tilt must raise the value. If not, set `headtracker_reverse`.
+* **A head channel moves the wrong way.** Debug 0 to 2 (`SBUS`): right, up and right tilt must raise the value. If not, set `headtracker_reverse`.
 * **A servo moves the wrong way.** Use a negative mixer weight, or reverse it in the gimbal.
 * **Another head tracker.** Set its scale and directions to the [Tracker angle requirements](#tracker-angle-requirements), in the tracker or with a radio mix (then use `DJI_RC`).
