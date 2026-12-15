@@ -73,9 +73,9 @@ For `SBUS` and `DJI_RC`, one channel per axis:
 
 * **Angles:** yaw, pitch, roll (Z-Y-X), pitch within ±90°.
 * **Scale:** 1500 µs straight ahead, 1000 - 2000 µs for one full turn.
-* **Direction:** right, up and right tilt raise the value. Otherwise set `headtracker_reverse`, not a servo reverse.
+* **Direction:** right, up and right tilt raise the value. Otherwise, with `SBUS` set `headtracker_reverse`; with `DJI_RC` reverse that channel in the radio. Not a servo reverse.
 
-DJI Goggles 3 / N3: leave `headtracker_reverse` on `NONE`.
+DJI Goggles 3 / N3 already send these directions: leave `headtracker_reverse` on `NONE`.
 
 # Setup with DJI_RC
 
@@ -96,7 +96,6 @@ set headtracker_type = DJI_RC
 set headtracker_pitch_channel = 14
 set headtracker_yaw_channel = 15
 set headtracker_roll_channel = 16
-set headtracker_reverse = NONE
 save
 ```
 
@@ -115,7 +114,7 @@ Each change of the mode, on or off, sets the current head position as center. Us
 | `headtracker_yaw_channel` | 15 | 0 - 32 | Head yaw (pan). 0 = off |
 | `headtracker_roll_channel` | 16 | 0 - 32 | Head roll. 0 = off |
 | `headtracker_sbus_mode` | `FAST` | `STANDARD`, `FAST`, `STANDARD_INVERTED`, `FAST_INVERTED` | Goggles speed: `STANDARD` 100000, `FAST` 200000 baud. `_INVERTED` for a non-inverted signal |
-| `headtracker_reverse` | `NONE` | `NONE`, `PAN`, `TILT`, `ROLL`, `PAN_TILT`, `PAN_ROLL`, `TILT_ROLL`, `ALL` | Tracker axes that go the other way. `NONE` for DJI Goggles 3 / N3 |
+| `headtracker_reverse` | `NONE` | `NONE`, `PAN`, `TILT`, `ROLL`, `PAN_TILT`, `PAN_ROLL`, `TILT_ROLL`, `ALL` | `SBUS` only: tracker axes that go the other way. `NONE` for DJI Goggles 3 / N3 |
 | `headtracker_pan_ratio`, `headtracker_tilt_ratio`, `headtracker_roll_ratio` | 1 | 0 - 5 | Output per head movement |
 
 # Troubleshooting
@@ -123,6 +122,6 @@ Each change of the mode, on or off, sets the current head position as center. Us
 * **`HEADTRACKER RECENTER` is not in the Modes tab.** Set `headtracker_type` to `SBUS` or `DJI_RC`, save and reconnect.
 * **SBUS: the outputs stay at center.** Check the UART, the RX wire, `headtracker_sbus_mode` and the inverter. With `debug_mode = HEADTRACKER`, debug 0 to 2 are pan, tilt and roll as received, debug 3 the SBUS flags.
 * **`HEADTRACKER_SBUS needs its own hardware UART with an RX pin and 8E2` in the CLI.** Pick another UART.
-* **A head channel moves the wrong way.** Receiver tab (`DJI_RC`) or debug 0 to 2 (`SBUS`): right, up and right tilt must raise the value. If not, set `headtracker_reverse`.
+* **A head channel moves the wrong way.** Receiver tab (`DJI_RC`) or debug 0 to 2 (`SBUS`): right, up and right tilt must raise the value. If not: `DJI_RC`, reverse that channel in the radio; `SBUS`, set `headtracker_reverse`.
 * **A servo moves the wrong way.** Use a negative mixer weight, or reverse it in the gimbal.
 * **Another head tracker.** Set its scale and directions to the [Tracker angle requirements](#tracker-angle-requirements), in the tracker or with a radio mix (then use `DJI_RC`).
