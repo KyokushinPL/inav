@@ -89,7 +89,10 @@ typedef enum {
     BOXTERRAINAGLHOLD = 61,
     BOXINFLIGHTMENU  = 62,
     BOXTHRUSTREVERSE = 63,
-    BOXHEADTRACKERRECENTER = 65,   // HT Recenter (any edge). 64 is left free
+#ifdef USE_MZTC
+    BOXMZTCCALIBRATE = 64,
+#endif
+    BOXHEADTRACKERRECENTER = 65,   // HT Recenter (any edge)
     CHECKBOX_ITEM_COUNT
 } boxId_e;
 
