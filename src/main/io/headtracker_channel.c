@@ -282,14 +282,16 @@ static uint8_t htMixedAxes(void)
 
 // The goggles' yaw, pitch, roll (Z-Y-X) as the pan, tilt, roll of a pan, roll, tilt gimbal (Z-X-Y):
 // the same head pose, smooth through straight up and down and over the top.
-static void htPanRollTilt(int16_t pose[3])
+static void htPanRollTilt(int16_t pose[3], bool noPan)
 {
     const float rad = 2 * M_PIf / HT_CIRCLE;
     const float sy = sin_approx(pose[0] * rad), cy = cos_approx(pose[0] * rad);
     const float sp = sin_approx(pose[1] * rad), cp = cos_approx(pose[1] * rad);
     const float sr = sin_approx(pose[2] * rad), cr = cos_approx(pose[2] * rad);
     pose[0] = lrintf(atan2_approx(sy * cr - cy * sp * sr, cy * cr + sy * sp * sr) / rad);
-    pose[1] = lrintf(atan2_approx(sp, cp * cr) / rad);
+    // Without pan (a roll, tilt gimbal), tilt past 60 deg roll leans toward level: near 90 it swings on any small turn.
+    const float level = noPan ? copysignf(sqrtf(MAX(sq(cp * cr), 0.25f - sq(sp))), cp * cr) : cp * cr;
+    pose[1] = lrintf(atan2_approx(sp, level) / rad);
     pose[2] = lrintf(atan2_approx(cp * sr, sqrtf(sp * sp + cp * cp * cr * cr)) / rad);
 }
 
@@ -415,7 +417,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     const uint8_t mixed = htMixedAxes();
     const bool panRollTilt = allOn && (mixed & 4);
     if (panRollTilt) {
-        htPanRollTilt(pose);
+        htPanRollTilt(pose, (mixed & 7) == 6);
     }
     for (int i = 0; i < 3; i++) {
         htAxis_t *a = &axes[i];
