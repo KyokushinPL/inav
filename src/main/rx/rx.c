@@ -100,8 +100,6 @@ static uint16_t mspAuxOverlay[MAX_SUPPORTED_RC_CHANNEL_COUNT];
 rxLinkStatistics_t rxLinkStatistics;
 rxRuntimeConfig_t rxRuntimeConfig;
 static uint8_t rcSampleIndex = 0;
-static uint8_t rxFrameIndex = 0;
-static bool rxNewFrame = false;
 
 PG_REGISTER_WITH_RESET_TEMPLATE(rxConfig_t, rxConfig, PG_RX_CONFIG, 13);
 
@@ -269,7 +267,6 @@ void rxInit(void)
     rxRuntimeConfig.rcFrameStatusFn = nullFrameStatus;
     rxRuntimeConfig.rxSignalTimeout = DELAY_10_HZ;
     rcSampleIndex = 0;
-    rxFrameIndex = 0;
 
     timeMs_t nowMs = millis();
 
@@ -397,12 +394,6 @@ uint8_t rxGetSampleIndex(void)
     return rcSampleIndex;
 }
 
-// Counts only the new frames: not a frame flagged as dropped (a repeat), nor a forced update.
-uint8_t rxGetFrameIndex(void)
-{
-    return rxFrameIndex;
-}
-
 void suspendRxSignal(void)
 {
     failsafeOnRxSuspend();
@@ -432,7 +423,6 @@ bool rxUpdateCheck(timeUs_t currentTimeUs, timeDelta_t currentDeltaTime)
         rxSignalReceived = (frameStatus & RX_FRAME_FAILSAFE) == 0;
         needRxSignalBefore = currentTimeUs + rxRuntimeConfig.rxSignalTimeout;
         rxDataProcessingRequired = true;
-        rxNewFrame |= !(frameStatus & RX_FRAME_DROPPED);
     }
     else if ((frameStatus & RX_FRAME_FAILSAFE) && rxSignalReceived) {
         // All other receiver statuses are allowed to report failsafe, but not allowed to leave it
@@ -565,8 +555,6 @@ bool calculateRxChannelsAndUpdateFailsafe(timeUs_t currentTimeUs)
     }
 
     rcSampleIndex++;
-    rxFrameIndex += rxNewFrame;
-    rxNewFrame = false;
     return true;
 }
 
