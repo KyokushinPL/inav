@@ -389,6 +389,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // the next new frame is judged again, so a held bad frame alone never moves the camera.
         // Pitch never jumps near straight up: its own step tells.
         const int32_t to[3] = { pose[0], pose[1], pose[2] };
+        limit = htTurnBetween((const int32_t[3]){ goodFrame[0][0], goodFrame[0][1], goodFrame[0][2] }, to) / rad + slack;   // the head's turn
         bool bad = tracking;   // an axis that is off counts as straight ahead and level
         for (int k = 0; k < HT_REFS; k++) {
             const int32_t ref[3] = { goodFrame[k][0], goodFrame[k][1], goodFrame[k][2] };
@@ -418,6 +419,9 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     const bool panRollTilt = allOn && (mixed & 4);
     if (panRollTilt) {
         htPanRollTilt(pose, (mixed & 7) == 6);
+        const int16_t half = axes[1].started && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4 ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
+        const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
+        memcpy(pose, twin, sizeof(twin));
     }
     for (int i = 0; i < 3; i++) {
         htAxis_t *a = &axes[i];
@@ -506,11 +510,12 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         }
     }
 
-    if (fullPose && !jump) {
+    if ((fullPose || panRollTilt) && !jump) {
         // The camera's own turn, with and without roll (a 2-axis gimbal has none).
         const int32_t after[3] = { axes[0].output, axes[1].output, axes[2].output };
         const int32_t before2[3] = { before[0], before[1], 0 }, after2[3] = { after[0], after[1], 0 };
-        const float turn = MAX(htTurnBetween(before, after), htTurnBetween(before2, after2)) / rad;
+        const int32_t pan = (mixed & 7) != 6, zxy[2][3] = { { -before[1], -before[2], -before[0] * pan }, { -after[1], -after[2], -after[0] * pan } };   // Z-X-Y as Z-Y-X of the inverse
+        const float turn = (panRollTilt ? htTurnBetween(zxy[0], zxy[1]) : MAX(htTurnBetween(before, after), htTurnBetween(before2, after2))) / rad;
         const float k = MIN(limit / MAX(turn, 1), 1);
         for (int i = 0; i < 3; i++) {
             axes[i].output = before[i] + lrintf((axes[i].output - before[i]) * k);
