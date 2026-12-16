@@ -14,19 +14,19 @@ INAV can use the head tracking of DJI Goggles 3 and N3, through the O4 air unit,
 
 Ratio 1: a ±180° head turn is full travel. Raise `headtracker_pan_ratio`, `headtracker_tilt_ratio` and `headtracker_roll_ratio` for more. The output holds at its ends.
 
-## Gimbal requirements
+## Gimbals and tracking
 
-* **3-axis:** pan, roll, tilt from the base to the camera, like the Walksnail GM series. Used when a mixer rule uses `Head Tracker Roll`, or a serial gimbal port is active and `GIMBAL HEADTRACKER` is assigned.
-* **Roll on the camera** (pan, tilt, roll): use it as 2-axis, without a `Head Tracker Roll` rule.
-* **2-axis and 1-axis:** any build. Tilt-only (for example the Caddx GM1): only a `Head Tracker Tilt` rule.
-* **Tilt-only serial gimbal:** set `headtracker_yaw_channel` and `headtracker_roll_channel` to 0, even if the tracker sends them. A serial gimbal has no mixer rules to show it is tilt-only, so this keeps pan and roll at center and makes tilt follow the head's pitch.
+* Any gimbal: 3-axis, 2-axis, 1-axis or servos. Pan, tilt and roll follow the goggles' yaw, pitch and roll; the mixer rules and the serial gimbal only decide where they go.
+* Tilt stays within 90° up or down. The camera never goes over the top.
+* Near straight up or down (pitch above 75°) the goggles may send the same head pose with yaw and roll half a turn on and pitch mirrored. Of the two, the one nearer the current output is used, so the camera does not swing round and pan keeps following the head.
+* A jump of more than 45° between two samples is ignored for up to 100 ms. One that lasts is followed.
+* No smoothing or speed limit: the outputs follow each sample, as with the other head trackers. Set any smoothing in the gimbal.
 
 # Safety
 
 * **Signal loss:** the outputs go to center. `SBUS`: no frame for 100 ms, or the failsafe flag. `DJI_RC`: no signal, invalid flight channels, or failsafe.
-* **Channel 0:** axis off, outputs 0 (1500 µs). Only set 0 if your tracker does NOT send that axis (then 0 is required), or for a tilt-only serial gimbal (see [Gimbal requirements](#gimbal-requirements)). A 3-axis tracker gives the best tracking on every gimbal, including 1- and 2-axis gimbals and pan servos. With an axis at 0, the camera can swing:
-  * when you look near straight up or down
-  * when you turn more than 270° (e.g. a swivel chair). It then swings back to the other side.
+* **Channel 0:** axis off, outputs 0 (1500 µs). Only set 0 if your tracker does NOT send that axis (then 0 is required). A 3-axis tracker gives the best tracking on every gimbal, including 1- and 2-axis gimbals and pan servos. With an axis at 0, the camera can swing:
+  * when you look near straight up or down, if pitch is at 0 or both yaw and roll are at 0
 
 Check servo directions and end points on the bench, propeller removed.
 
