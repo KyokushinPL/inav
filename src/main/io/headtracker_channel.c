@@ -285,7 +285,7 @@ static uint8_t htMixedAxes(void)
 
 // The goggles' yaw, pitch, roll (Z-Y-X) as the pan, tilt, roll of a pan, roll, tilt gimbal (Z-X-Y):
 // the same head pose, smooth through straight up and down and over the top.
-static bool htUpsideDown;   // The Judge: a roll, tilt gimbal past 90 deg roll goes on upside down, not tilt past 90
+static float htTiltOver;    // The Judge: a roll, tilt gimbal past 90 deg roll goes on upside down (0), or tilt over the top (+-pi: which way)
 
 static void htPanRollTilt(int16_t pose[3], bool noPan)
 {
@@ -298,14 +298,14 @@ static void htPanRollTilt(int16_t pose[3], bool noPan)
     const float level = noPan ? copysignf(sqrtf(MAX(sq(cp * cr), 0.25f - sq(sp))), cp * cr) : cp * cr;
     pose[1] = lrintf(atan2_approx(sp, level) / rad);
     pose[2] = lrintf(atan2_approx(cp * sr, sqrtf(sp * sp + cp * cp * cr * cr)) / rad);
-    htUpsideDown = cr >= 0 ? sq(sp) < 0.125f : htUpsideDown;
+    htTiltOver = cr >= 0 ? (sq(sp) < 0.125f ? 0 : copysignf(M_PIf, sp)) : htTiltOver;
     if (noPan && cr < 0) {
         // The Judge: past 90 deg roll the form nearer at 90 (upside down within 20.7 deg of level, made by the twin below),
         // its jump at 90 spread over the next roll: 60 deg for a 90 deg jump, less for smaller ones (60 x (jump / 90)^2).
-        const float t0 = atan2_approx(sp, sqrtf(MAX(0.25f - sq(sp), 0))), jt = htUpsideDown ? 2 * t0 : 2 * t0 - copysignf(M_PIf, t0);
+        const float t0 = atan2_approx(sp, sqrtf(MAX(0.25f - sq(sp), 0))), jt = 2 * t0 - htTiltOver;
         const float k = constrainf(1 - (M_PIf / 2 - acos_approx(-cr)) / MAX(M_PIf / 3 * MIN(1, sq(jt * 2 / M_PIf)), 0.01f), 0, 1);
         pose[1] += lrintf(jt * k / rad);
-        pose[2] += htUpsideDown ? lrintf(copysignf(2 * atan2_approx(ABS(sp), cp), sr) * k / rad) : 0;
+        pose[2] += !htTiltOver ? lrintf(copysignf(2 * atan2_approx(ABS(sp), cp), sr) * k / rad) : 0;
     }
 }
 
