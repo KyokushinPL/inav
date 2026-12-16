@@ -457,10 +457,6 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         const float roll = htShortWay(near[2] - axes[2].lastRaw) * rad;
         const float sinP = sin_approx(near[1] * rad);
         const float cosP = cos_approx(near[1] * rad);
-        // Looking steeply up or down, a 2-axis camera has to turn more than the head: up to twice the slack
-        // there, and never more than twice in camera degrees (the ratio turns the camera that much more).
-        const float ratio = MAX(MAX(cfg->pan_ratio, cfg->tilt_ratio), MAX(cfg->roll_ratio, 1.0f));
-        const int32_t steepSlack = lrintf(slack * MIN(1 + sinP * sinP, 2 / ratio));
         // The tracker sends yaw, pitch and roll in the standard aviation order and signs.
         const float vert = fabsf(yaw - roll * sinP);
         const float spin = fabsf(roll - yaw * sinP);
@@ -475,12 +471,12 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // at the fixed step), never turn the camera more than the head, plus the slack, so a lagging
         // camera still meets a still head.
         const int32_t from[3] = { axes[0].lastRaw, axes[1].lastRaw, axes[2].lastRaw }, to[3] = { near[0], near[1], near[2] };
-        limit = htTurnBetween(from, to) / rad + steepSlack;
+        limit = htTurnBetween(from, to) / rad + slack;
         // Pan moves with the head's turn about the vertical or its own up axis, roll with its
         // twist and with what pan's move takes; both also with the head's whole rotation, the
         // less the steeper it looks, so they catch up on the way back down. Tilt aims (below).
-        follow[0] = (MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + steepSlack;
-        follow[2] = HT_FOLLOW_GAIN * (spin + steep) / rad + steepSlack;
+        follow[0] = (MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + slack;
+        follow[2] = HT_FOLLOW_GAIN * (spin + steep) / rad + slack;
         // Roll upright decides the route only near vertical: level and upside down, the gaze is the
         // same in both forms, and the upright one would send the camera the long way round.
         // Full weight from 80 deg up (1 / sin 80 deg = 1.0154), less toward level.
