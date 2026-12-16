@@ -84,6 +84,7 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 #define HT_UPRIGHT_WEIGHT   4                       // of the goggles' two forms, prefer the one with roll upright
 #define HT_REFS             3                       // last good frames a new one is checked against: two bad frames in a row cannot replace them all
 #define HT_BAD_STEP         (HT_CIRCLE / 8)         // no head turns 45 deg between two samples: such a frame is bad
+#define HT_MAX_DECEL        (8000.0f * HT_CIRCLE / 360 / 1e12f)   // no head stops faster than 8000 deg/s/s (per us per us)
 #define HT_SBUS_TIMEOUT_US  100000
 #define HT_SBUS_FLAGS       (SBUS_FRAME_SIZE - 2)   // flags byte, after the 22 channel bytes
 
@@ -98,6 +99,8 @@ typedef struct {
 
 static int16_t goodFrame[HT_REFS][3];  // the goggles' last different frames that the head can have made
 static timeUs_t goodFrameUs;
+static timeUs_t goodStepUs;             // when the last good new frame came
+static float headRate[3];               // the head's turn rate then, less what the fastest stop takes off (per us)
 static timeUs_t lastSampleUs;           // when the last new sample came: the slack is per time, not per sample
 static uint8_t lastRxSample; // DJI_RC: INAV's receiver sample count at the last task run
 static uint8_t lastRxFrame;  // DJI_RC: and its new frame count
@@ -390,15 +393,22 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // Pitch never jumps near straight up: its own step tells.
         const int32_t to[3] = { pose[0], pose[1], pose[2] };
         limit = htTurnBetween((const int32_t[3]){ goodFrame[0][0], goodFrame[0][1], goodFrame[0][2] }, to) / rad + slack;   // the head's turn
-        bool bad = tracking;   // an axis that is off counts as straight ahead and level
+        // A bad frame coasts on as far as the head is sure to have turned since the last good one, even
+        // stopping as fast as a head can, so the camera doesn't stop and then jump.
+        const float t = cmpTimeUs(now, goodStepUs);
+        int32_t coast[3];
+        for (int i = 0; i < 3; i++) {
+            coast[i] = htShortWay(goodFrame[0][i] + lrintf(copysignf(MAX(0, fabsf(headRate[i]) * t - HT_MAX_DECEL * t * t / 2), headRate[i])));
+        }
+        bool bad = tracking && htTurnBetween(coast, to) > HT_BAD_STEP * rad;   // an axis that is off counts as straight ahead and level
         for (int k = 0; k < HT_REFS; k++) {
             const int32_t ref[3] = { goodFrame[k][0], goodFrame[k][1], goodFrame[k][2] };
             bad = bad && htTurnBetween(ref, to) > HT_BAD_STEP * rad;
         }
         if (bad && (!newFrame || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
-            pose[0] = goodFrame[0][0];
-            pose[1] = ABS(htShortWay(pose[1] - goodFrame[0][1])) > HT_BAD_STEP ? goodFrame[0][1] : pose[1];
-            pose[2] = goodFrame[0][2];
+            pose[0] = coast[0];
+            pose[1] = ABS(htShortWay(pose[1] - coast[1])) > HT_BAD_STEP ? coast[1] : pose[1];
+            pose[2] = coast[2];
         } else {
             // Good, or still elsewhere after that: then start again from there, as after a pause
             // (the short way from the center: what came before may have been garbage). An axis
@@ -410,6 +420,17 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
                 for (int k = HT_REFS - 1; k > 0; k--) {
                     memcpy(goodFrame[k], tracking ? goodFrame[k - 1] : pose, sizeof(goodFrame[0]));  // a start forgets them all
                 }
+            }
+            if (newFrame) {
+                // The head's rate since the last good frame, near level and upright only, where the angles
+                // turn like the head, less what the fastest stop takes off in half a frame (it may be stopping)
+                const float dt = cmpTimeUs(now, goodStepUs);
+                const bool steady = tracking && !bad && dt > 0 && dt < HT_SLACK_GAP_US && ABS(pose[1]) < HT_CIRCLE / 8 && ABS(pose[2]) < HT_CIRCLE / 8;
+                for (int i = 0; i < 3; i++) {
+                    const int32_t step = htShortWay(pose[i] - goodFrame[0][i]);
+                    headRate[i] = steady ? copysignf(MAX(0, ABS(step) / dt - HT_MAX_DECEL * dt / 2), step) : 0;
+                }
+                goodStepUs = now;
             }
             memcpy(goodFrame[0], pose, sizeof(goodFrame[0]));
             goodFrameUs = now;
