@@ -78,7 +78,7 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 #define HT_MAX_STEP         256                     // output change per new sample: full travel in about 0.3 s
 #define HT_FOLLOW_GAIN      1.5f                    // roll: this times the head's twist; pan and roll: this times its whole rotation, less when steep
 #define HT_GOGGLES_STEP     4                       // the goggles' angle steps (about 0.35 deg): a smaller turn is not taken as one
-#define HT_FOLLOW_SLACK     2                       // plus this per sample, so the output still meets a still head
+#define HT_FOLLOW_SLACK     7                       // plus this per sample (about 3 deg per 0.1 s), so a lagging camera meets a still head within 2 s
 #define HT_UPRIGHT_WEIGHT   4                       // of the goggles' two forms, prefer the one with roll upright
 #define HT_REFS             3                       // last good frames a new one is checked against: two bad frames in a row cannot replace them all
 #define HT_BAD_STEP         (HT_CIRCLE / 8)         // no head turns 45 deg between two samples: such a frame is bad
@@ -466,7 +466,11 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // less the steeper it looks, so they catch up on the way back down. Tilt aims (below).
         follow[0] = (MAX(MAX(vert, up) - HT_GOGGLES_STEP * rad, 0) + HT_FOLLOW_GAIN * steep) / rad + HT_FOLLOW_SLACK;
         follow[2] = HT_FOLLOW_GAIN * (spin + steep) / rad + HT_FOLLOW_SLACK;
-        if (cost[1] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(other[2])) < cost[0] + HT_UPRIGHT_WEIGHT * ABS(htShortWay(angle[2]))) {
+        // Roll upright decides the route only near vertical: level and upside down, the gaze is the
+        // same in both forms, and the upright one would send the camera the long way round.
+        // Full weight from 80 deg up (1 / sin 80 deg = 1.0154), less toward level.
+        const float upright = HT_UPRIGHT_WEIGHT * MIN(1.0f, fabsf(sinP) * 1.0154f);
+        if (cost[1] + upright * ABS(htShortWay(other[2])) < cost[0] + upright * ABS(htShortWay(angle[2]))) {
             memcpy(angle, other, sizeof(angle));
             near = far;
         }
