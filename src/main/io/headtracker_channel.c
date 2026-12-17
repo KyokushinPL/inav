@@ -83,6 +83,7 @@ PG_RESET_TEMPLATE(headTrackerChannelConfig_t, headTrackerChannelConfig,
 #define HT_SLACK_GAP_US     100000                  // a longer gap is signal loss (SBUS) or brings a repeat (DJI_RC)
 #define HT_UPRIGHT_WEIGHT   4                       // of the goggles' two forms, prefer the one with roll upright
 #define HT_REFS             3                       // last good frames a new one is checked against: two bad frames in a row cannot replace them all
+#define HT_RAMP_STEP        22                      // after bad frames the camera catches up at up to 9.7 deg per 0.1 s beyond the head (the swing check is 10)
 #define HT_BAD_STEP         (HT_CIRCLE / 8)         // no head turns 45 deg between two samples: such a frame is bad
 #define HT_MAX_DECEL        (8000.0f * HT_CIRCLE / 360 / 1e12f)   // no head stops faster than 8000 deg/s/s (per us per us)
 #define HT_SBUS_TIMEOUT_US  100000
@@ -99,6 +100,7 @@ typedef struct {
 
 static int16_t goodFrame[HT_REFS][3];  // the goggles' last different frames that the head can have made
 static timeUs_t goodFrameUs;
+static bool htRamp;             // catching up after frames taken where the head was turning to: at HT_RAMP_STEP, not at once
 static timeUs_t goodStepUs;             // when the last good new frame came
 static float headRate[3];               // the head's turn rate then, less what the fastest stop takes off (per us)
 static timeUs_t lastSampleUs;           // when the last new sample came: the slack is per time, not per sample
@@ -310,7 +312,7 @@ static bool htPanRollTilt(int16_t pose[3], bool noPan)
     return noPan && cr < 0;     // past 90 deg roll the Judge's route goes on, also across a restart
 }
 
-static void htTrackAxis(htAxis_t *a, int16_t raw, int32_t angle, bool setZero, bool newSample, int32_t follow, int32_t aim)
+static void htTrackAxis(htAxis_t *a, int16_t raw, int32_t angle, bool setZero, bool newSample, int32_t follow, int32_t aim, int32_t step)
 {
     a->catchUp = a->catchUp || setZero || !a->started;
     a->started = true;
@@ -318,7 +320,7 @@ static void htTrackAxis(htAxis_t *a, int16_t raw, int32_t angle, bool setZero, b
     a->angle = setZero ? 0 : constrain(angle, -HT_ANGLE_LIMIT, HT_ANGLE_LIMIT);  // a recenter makes this the center
     // After a start or recenter the output goes to the head at full speed, otherwise
     // no faster than follow allows; a held sample moves it only to finish that.
-    const int32_t maxStep = a->catchUp ? HT_MAX_STEP : newSample ? MIN(follow, HT_MAX_STEP) : 0;
+    const int32_t maxStep = a->catchUp ? step : newSample ? MIN(follow, HT_MAX_STEP) : 0;
     const int32_t target = constrain(a->angle + aim, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX);
     a->output += constrain(target - a->output, -maxStep, maxStep);
     a->catchUp = a->catchUp && a->output != target;
@@ -433,6 +435,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
                 axes[i].started = axes[i].started && (!bad || ABS(axes[i].angle) > HEADTRACKER_RANGE_MAX);
                 axes[i].catchUp = axes[i].catchUp || far;
             }
+            htRamp = (htRamp && tracking) || (far && !bad);
             if (!tracking || memcmp(pose, goodFrame[0], sizeof(goodFrame[0])) != 0) {
                 for (int k = HT_REFS - 1; k > 0; k--) {
                     memcpy(goodFrame[k], tracking ? goodFrame[k - 1] : pose, sizeof(goodFrame[0]));  // a start forgets them all
@@ -452,13 +455,16 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             memcpy(goodFrame[0], pose, sizeof(goodFrame[0]));
             goodFrameUs = now;
         }
+        limit = bad && htRamp ? slack : limit;    // a bad frame is not the head's turn
     }
     const uint8_t mixed = htMixedAxes();
     const bool panRollTilt = allOn && (mixed & 4);
     bool goOn = false;
     if (panRollTilt) {
         goOn = htPanRollTilt(pose, (mixed & 7) == 6);
-        const int16_t half = (axes[1].started || goOn) && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4 ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
+        const bool on = axes[1].started || goOn;
+        const bool upright = htRamp && !on && ABS(pose[1]) > HT_CIRCLE / 4 && ABS(axes[1].output) < HT_CIRCLE / 4;   // a restart while ramping doesn't turn an upright camera upside down
+        const int16_t half = upright || (on && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
         const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
         memcpy(pose, twin, sizeof(twin));
     }
@@ -536,7 +542,12 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     }
 
     const int32_t before[3] = { axes[0].output, axes[1].output, axes[2].output };
-    const bool jump = setZero || axes[0].catchUp || axes[1].catchUp || axes[2].catchUp;
+    const bool jump = setZero || (!htRamp && (axes[0].catchUp || axes[1].catchUp || axes[2].catchUp));
+    int32_t gap[3], most = 1;    // a ramp brings all axes there together: the straight way in gimbal angles
+    for (int i = 0; i < 3; i++) {
+        gap[i] = ABS(constrain(angle[i], HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[i].output);
+        most = MAX(most, gap[i]);
+    }
     for (int i = 0; i < 3; i++) {
         if (channel[i] == 0 || channel[i] > channelCount || !htValid) {
             axes[i].started = false;    // off or paused: exactly neutral until the next sample
@@ -547,22 +558,24 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             // while pan follows, and over the top instead of a swing while pan holds back.
             const float lag = (constrain(axes[0].angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[0].output) * rad;
             const int32_t aim = fullPose && i == 1 ? htShortWay(lrintf(atan2_approx(sin_approx(pose[1] * rad), cos_approx(pose[1] * rad) * cos_approx(lag)) / rad) - pose[1]) : 0;
-            htTrackAxis(&axes[i], pose[i], angle[i], setZero, newSample, follow[i], aim);
+            htTrackAxis(&axes[i], pose[i], angle[i], setZero, newSample, follow[i], aim, htRamp ? MAX(1, HT_MAX_STEP * gap[i] / most) : HT_MAX_STEP);
         }
     }
 
-    if ((fullPose || panRollTilt) && !jump) {
+    if ((fullPose || panRollTilt || htRamp) && !jump) {
         // The camera's own turn, with and without roll (a 2-axis gimbal has none).
         const int32_t after[3] = { axes[0].output, axes[1].output, axes[2].output };
         const int32_t before2[3] = { before[0], before[1], 0 }, after2[3] = { after[0], after[1], 0 };
         const int32_t pan = (mixed & 7) != 6, zxy[2][3] = { { -before[1], -before[2], -before[0] * pan }, { -after[1], -after[2], -after[0] * pan } };   // Z-X-Y as Z-Y-X of the inverse
         const float turn = (panRollTilt ? htTurnBetween(zxy[0], zxy[1]) : MAX(htTurnBetween(before, after), htTurnBetween(before2, after2))) / rad;
-        const float k = MIN(limit / MAX(turn, 1), 1);
+        const float k = MIN((htRamp ? MAX(limit, HT_RAMP_STEP) : limit) / MAX(turn, 1), 1);
         for (int i = 0; i < 3; i++) {
             axes[i].output = before[i] + lrintf((axes[i].output - before[i]) * k);
+            axes[i].catchUp = axes[i].catchUp || (htRamp && k < 1);     // cut short: still catching up
         }
     }
 
+    htRamp = htRamp && !setZero && (axes[0].catchUp || axes[1].catchUp || axes[2].catchUp);
     dev->pan = axes[0].output;
     dev->tilt = axes[1].output;
     dev->roll = axes[2].output;
