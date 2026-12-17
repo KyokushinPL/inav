@@ -461,7 +461,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         htAxis_t *a = &axes[i];
         // A paused axis keeps its center; the head may have turned any way meanwhile, so
         // take the short way from it. The output is left where it is and catches up.
-        angle[i] = a->started || goOn ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
+        // Straight behind counts on the camera's side, or the camera would go the long way round.
+        angle[i] = a->started || goOn ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle - (a->output > 0)) + (a->output > 0);
         if (!allOn && ABS(angle[i]) > HT_CIRCLE * 3 / 4) {
             angle[i] -= angle[i] > 0 ? HT_CIRCLE : -HT_CIRCLE;
         }
@@ -535,6 +536,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         if (channel[i] == 0 || channel[i] > channelCount || !htValid) {
             axes[i].started = false;    // off or paused: exactly neutral until the next sample
             axes[i].output = 0;
+            axes[i].catchUp = false;    // nor catching up, which would keep the other axes from the turn limit
         } else {
             // Tilt aims at the gaze in the plane pan points in: the same as the goggles' pitch
             // while pan follows, and over the top instead of a swing while pan holds back.
