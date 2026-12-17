@@ -390,6 +390,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     float limit = 0;                            // camera turn allowed this sample, counts
     bool allOn = htValid;
     bool tracking = htValid;                    // every axis in use has started
+    int32_t lead[3] = { 0, 0, 0 };              // the Judge's way round after a gap: the head's turn at its last rate
     // SBUS only: with DJI_RC a receiver channel that counts the other way is reversed in the radio.
     const uint8_t reverse = sbus && chCfg->reverse < ARRAYLEN(htReverseAxes) ? htReverseAxes[chCfg->reverse] : 0;
     for (int i = 0; i < 3; i++) {
@@ -457,6 +458,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
                 const float dt = cmpTimeUs(now, goodStepUs);
                 const bool steady = tracking && !bad && dt > 0 && dt < HT_SLACK_GAP_US && ABS(pose[1]) < HT_CIRCLE / 8 && ABS(pose[2]) < HT_CIRCLE / 8;
                 for (int i = 0; i < 3; i++) {
+                    lead[i] = constrain(lrintf(headRate[i] * dt), -HT_CIRCLE / 2, HT_CIRCLE / 2);   // a fast turn may pass 180 deg in a gap: the way it was turning, at most half a turn
                     const int32_t step = htShortWay(pose[i] - goodFrame[0][i]);
                     headRate[i] = steady ? copysignf(MAX(0, ABS(step) / dt - HT_MAX_DECEL * dt / 2), step) : 0;
                 }
@@ -475,7 +477,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // A paused axis keeps its center; the head may have turned any way meanwhile, so
         // take the short way from it. The output is left where it is and catches up.
         // Straight behind counts on the camera's side, or the camera would go the long way round.
-        angle[i] = a->started || goOn ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle - (a->output > 0)) + (a->output > 0);
+        angle[i] = a->started || goOn ? a->angle + htShortWay(pose[i] - a->lastRaw - lead[i]) + lead[i] : htShortWay(pose[i] - a->lastRaw + a->angle - (a->output > 0)) + (a->output > 0);
         if (!allOn && ABS(angle[i]) > HT_CIRCLE * 3 / 4) {
             angle[i] -= angle[i] > 0 ? HT_CIRCLE : -HT_CIRCLE;
         }
