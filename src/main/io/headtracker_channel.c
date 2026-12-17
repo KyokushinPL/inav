@@ -309,7 +309,17 @@ static bool htPanRollTilt(int16_t pose[3], bool noPan)
         pose[1] += lrintf(jt * k / rad);
         pose[2] += !htTiltOver ? lrintf(copysignf(2 * atan2_approx(ABS(sp), cp), sr) * k / rad) : 0;
     }
-    return noPan && cr < 0;     // past 90 deg roll the Judge's route goes on, also across a restart
+    // The Judge's form: past 90 deg roll the other one (pan and tilt + 180, roll 180 - roll) where tilt would turn round
+    // since the last sample, so roll goes on. With pan only where that roll carries on from the last sample: after a
+    // restart on a bad frame tilt can jump without any roll, and the camera would stay upside down.
+    const bool goOn = noPan && cr < 0;     // past 90 deg roll the Judge's route goes on, also across a restart
+    const bool on = axes[1].started || goOn;
+    const bool upright = htRamp && !on && ABS(pose[1]) > HT_CIRCLE / 4 && ABS(axes[1].output) < HT_CIRCLE / 4;   // a restart while ramping doesn't turn an upright camera upside down
+    const bool rollOn = noPan || ABS(htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].lastRaw)) < HT_CIRCLE / 4;
+    const int16_t half = upright || (on && rollOn && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;
+    const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
+    memcpy(pose, twin, sizeof(twin));
+    return goOn;
 }
 
 static void htTrackAxis(htAxis_t *a, int16_t raw, int32_t angle, bool setZero, bool newSample, int32_t follow, int32_t aim, int32_t step)
@@ -459,18 +469,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     }
     const uint8_t mixed = htMixedAxes();
     const bool panRollTilt = allOn && (mixed & 4);
-    bool goOn = false;
-    if (panRollTilt) {
-        goOn = htPanRollTilt(pose, (mixed & 7) == 6);
-        const bool on = axes[1].started || goOn;
-        const bool upright = htRamp && !on && ABS(pose[1]) > HT_CIRCLE / 4 && ABS(axes[1].output) < HT_CIRCLE / 4;   // a restart while ramping doesn't turn an upright camera upside down
-        // With pan, only where its roll carries on from the last sample: after a restart on a bad frame tilt can
-        // jump without any roll, and the camera would stay upside down.
-        const bool rollOn = (mixed & 7) == 6 || ABS(htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].lastRaw)) < HT_CIRCLE / 4;
-        const int16_t half = upright || (on && rollOn && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
-        const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
-        memcpy(pose, twin, sizeof(twin));
-    }
+    const bool goOn = panRollTilt && htPanRollTilt(pose, (mixed & 7) == 6);    // the Judge also picks the form
     for (int i = 0; i < 3; i++) {
         htAxis_t *a = &axes[i];
         // A paused axis keeps its center; the head may have turned any way meanwhile, so
