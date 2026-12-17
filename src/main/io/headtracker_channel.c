@@ -306,6 +306,10 @@ static void htPanRollTilt(int16_t pose[3], bool noPan)
         const float k = constrainf(1 - (M_PIf / 2 - acos_approx(-cr)) / MAX(M_PIf / 3 * MIN(1, sq(jt * 2 / M_PIf)), 0.01f), 0, 1);
         pose[1] += lrintf(jt * k / rad);
         pose[2] += !htTiltOver ? lrintf(copysignf(2 * atan2_approx(ABS(sp), cp), sr) * k / rad) : 0;
+        if (!axes[1].started && !htTiltOver) {   // a restart past 90 deg roll upside down: that form at once, roll on the camera's side
+            pose[1] += HT_CIRCLE / 2;
+            pose[2] = constrain(axes[2].output + htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].output), -HT_CIRCLE / 2, HT_CIRCLE / 2 - 1);
+        }
     }
 }
 
