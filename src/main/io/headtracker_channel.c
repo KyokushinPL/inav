@@ -464,7 +464,10 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         goOn = htPanRollTilt(pose, (mixed & 7) == 6);
         const bool on = axes[1].started || goOn;
         const bool upright = htRamp && !on && ABS(pose[1]) > HT_CIRCLE / 4 && ABS(axes[1].output) < HT_CIRCLE / 4;   // a restart while ramping doesn't turn an upright camera upside down
-        const int16_t half = upright || (on && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
+        // With pan, only where its roll carries on from the last sample: after a restart on a bad frame tilt can
+        // jump without any roll, and the camera would stay upside down.
+        const bool rollOn = (mixed & 7) == 6 || ABS(htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].lastRaw)) < HT_CIRCLE / 4;
+        const int16_t half = upright || (on && rollOn && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
         const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
         memcpy(pose, twin, sizeof(twin));
     }
