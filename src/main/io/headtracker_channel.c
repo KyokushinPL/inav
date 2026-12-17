@@ -287,7 +287,7 @@ static uint8_t htMixedAxes(void)
 // the same head pose, smooth through straight up and down and over the top.
 static float htTiltOver;    // The Judge: a roll, tilt gimbal past 90 deg roll goes on upside down (0), or tilt over the top (+-pi: which way)
 
-static void htPanRollTilt(int16_t pose[3], bool noPan)
+static bool htPanRollTilt(int16_t pose[3], bool noPan)
 {
     const float rad = 2 * M_PIf / HT_CIRCLE;
     const float sy = sin_approx(pose[0] * rad), cy = cos_approx(pose[0] * rad);
@@ -306,11 +306,8 @@ static void htPanRollTilt(int16_t pose[3], bool noPan)
         const float k = constrainf(1 - (M_PIf / 2 - acos_approx(-cr)) / MAX(M_PIf / 3 * MIN(1, sq(jt * 2 / M_PIf)), 0.01f), 0, 1);
         pose[1] += lrintf(jt * k / rad);
         pose[2] += !htTiltOver ? lrintf(copysignf(2 * atan2_approx(ABS(sp), cp), sr) * k / rad) : 0;
-        if (!axes[1].started && !htTiltOver) {   // a restart past 90 deg roll upside down: that form at once, roll on the camera's side
-            pose[1] += HT_CIRCLE / 2;
-            pose[2] = constrain(axes[2].output + htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].output), -HT_CIRCLE / 2, HT_CIRCLE / 2 - 1);
-        }
     }
+    return noPan && cr < 0;     // past 90 deg roll the Judge's route goes on, also across a restart
 }
 
 static void htTrackAxis(htAxis_t *a, int16_t raw, int32_t angle, bool setZero, bool newSample, int32_t follow, int32_t aim)
@@ -453,9 +450,10 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     }
     const uint8_t mixed = htMixedAxes();
     const bool panRollTilt = allOn && (mixed & 4);
+    bool goOn = false;
     if (panRollTilt) {
-        htPanRollTilt(pose, (mixed & 7) == 6);
-        const int16_t half = axes[1].started && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4 ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
+        goOn = htPanRollTilt(pose, (mixed & 7) == 6);
+        const int16_t half = (axes[1].started || goOn) && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4 ? HT_CIRCLE / 2 : 0;   // past 90 deg roll: the other form, roll goes on
         const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
         memcpy(pose, twin, sizeof(twin));
     }
@@ -463,7 +461,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         htAxis_t *a = &axes[i];
         // A paused axis keeps its center; the head may have turned any way meanwhile, so
         // take the short way from it. The output is left where it is and catches up.
-        angle[i] = a->started ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
+        angle[i] = a->started || goOn ? a->angle + htShortWay(pose[i] - a->lastRaw) : htShortWay(pose[i] - a->lastRaw + a->angle);
         if (!allOn && ABS(angle[i]) > HT_CIRCLE * 3 / 4) {
             angle[i] -= angle[i] > 0 ? HT_CIRCLE : -HT_CIRCLE;
         }
