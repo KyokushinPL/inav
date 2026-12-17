@@ -402,21 +402,25 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // good ones is not the head (two bad frames may have passed as good). Like INAV with a bad
         // receiver value, keep the last good one, for at most MAX_INVALID_RX_PULSE_TIME; after that
         // the next new frame is judged again, so a held bad frame alone never moves the camera.
+        // A new frame near where the head would be had it turned on as fast is the head (bad frames
+        // in a fast turn): the camera catches up at once, keeping the turns.
         // Pitch never jumps near straight up: its own step tells.
         const int32_t to[3] = { pose[0], pose[1], pose[2] };
         limit = htTurnBetween((const int32_t[3]){ goodFrame[0][0], goodFrame[0][1], goodFrame[0][2] }, to) / rad + slack;   // the head's turn
         // A bad frame coasts on as far as the head is sure to have turned since the last good one, even
         // stopping as fast as a head can, so the camera doesn't stop and then jump.
         const float t = cmpTimeUs(now, goodStepUs);
-        int32_t coast[3];
+        int32_t coast[3], ahead[3];
         for (int i = 0; i < 3; i++) {
             coast[i] = htShortWay(goodFrame[0][i] + lrintf(copysignf(MAX(0, fabsf(headRate[i]) * t - HT_MAX_DECEL * t * t / 2), headRate[i])));
+            ahead[i] = htShortWay(goodFrame[0][i] + constrain(lrintf(headRate[i] * t), -HT_BAD_STEP, HT_BAD_STEP));    // or turned on as fast, at most 45 deg further
         }
-        bool bad = tracking && htTurnBetween(coast, to) > HT_BAD_STEP * rad;   // an axis that is off counts as straight ahead and level
+        bool far = tracking && htTurnBetween(coast, to) > HT_BAD_STEP * rad;   // an axis that is off counts as straight ahead and level
         for (int k = 0; k < HT_REFS; k++) {
             const int32_t ref[3] = { goodFrame[k][0], goodFrame[k][1], goodFrame[k][2] };
-            bad = bad && htTurnBetween(ref, to) > HT_BAD_STEP * rad;
+            far = far && htTurnBetween(ref, to) > HT_BAD_STEP * rad;
         }
+        const bool bad = far && (!newFrame || htTurnBetween(ahead, to) > HT_BAD_STEP * rad);
         if (bad && (!newFrame || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
             pose[0] = coast[0];
             pose[1] = ABS(htShortWay(pose[1] - coast[1])) > HT_BAD_STEP ? coast[1] : pose[1];
@@ -427,6 +431,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             // past its end stop keeps its turns, so it stays there until the head comes back.
             for (int i = 0; i < 3; i++) {
                 axes[i].started = axes[i].started && (!bad || ABS(axes[i].angle) > HEADTRACKER_RANGE_MAX);
+                axes[i].catchUp = axes[i].catchUp || far;
             }
             if (!tracking || memcmp(pose, goodFrame[0], sizeof(goodFrame[0])) != 0) {
                 for (int k = HT_REFS - 1; k > 0; k--) {
