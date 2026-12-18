@@ -58,13 +58,10 @@ jobs:
           repository: iNavFlight/inav
           ref: next-10.1
           fetch-depth: 0
-      - name: Merge feature into upstream next-10.1, as the upstream PR does
-        # rc_modes.h: our recenter mode goes after next-10.1's own new modes
-        # (union with next-10.1 first). Any other conflict fails the check.
+      - name: Merge feature into upstream next-10.1, as the upstream PR does (fails on any conflict)
         run: |
-          echo "src/main/fc/rc_modes.h merge=union" > "$RUNNER_TEMP/attributes"
           git fetch -q "https://github.com/$GITHUB_REPOSITORY.git" "$SHA"
-          git -c core.attributesFile="$RUNNER_TEMP/attributes" -c user.name=ci -c user.email=ci@localhost merge -q --no-edit FETCH_HEAD
+          git -c user.name=ci -c user.email=ci@localhost merge -q --no-edit FETCH_HEAD
       - run: sudo apt-get update && sudo apt-get -y install ninja-build
       - uses: actions/cache@v4
         with:
