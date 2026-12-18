@@ -422,7 +422,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         int16_t coast[3], ahead[3];
         for (int i = 0; i < 3; i++) {
             coast[i] = htShortWay(goodFrame[0][i] + lrintf(copysignf(MAX(0, fabsf(headRate[i]) * t - HT_MAX_DECEL * t * t / 2), headRate[i])));
-            ahead[i] = htShortWay(goodFrame[0][i] + constrain(lrintf(headRate[i] * t), -HT_BAD_STEP, HT_BAD_STEP));    // or turned on as fast, at most 45 deg further
+            ahead[i] = htShortWay(goodFrame[0][i] + lrintf(headRate[i] * t));    // or turned on as fast
         }
         bool far = tracking && htTurnBetween(coast, pose) > HT_BAD_STEP * rad;   // an axis that is off counts as straight ahead and level
         for (int k = 0; k < HT_REFS; k++) {
