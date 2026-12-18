@@ -1,13 +1,20 @@
 name: Headtracker draft release
 
-# Builds every push to feature/dji-rc-headtracker and creates a DRAFT
-# pre-release with all hex files and SITL attached. It never publishes.
+# On every push to feature/dji-rc-headtracker: builds the release firmware
+# from maintenance-10.x and creates a DRAFT pre-release with all hex files and
+# SITL attached (it never publishes), and checks feature against next-10.1.
+#
+# Feature carries INAV next-10.1 for the upstream PR, so the release is not
+# built from it: it is built from the newest experimental commit (INAV
+# maintenance-10.x + head tracker) that differs from feature only in files
+# next-10.1 changed, so it has the same head tracker code. The release is
+# named after the feature commit and its tag points at that experimental commit.
 #
 # This file lives only on the release-automation branch, never on the feature
 # branch, so it stays out of the upstream PR. A draft PR in this fork,
 # feature/dji-rc-headtracker -> release-automation, runs it: pull_request
 # workflows come from the PR's merge commit, which has this file, and every
-# push to feature updates that PR. The build checks out the exact feature commit.
+# push to feature updates that PR.
 #
 # Notes: release-notes/<short sha>.md on release-automation if it exists,
 # otherwise the notes of the latest published release, word for word except
@@ -34,16 +41,54 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/dji-rc-headtracker'
     runs-on: ubuntu-latest
     outputs:
+      ref: ${{ steps.v.outputs.ref }}
       version: ${{ steps.v.outputs.version }}
       suffix: ${{ steps.v.outputs.suffix }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
-      - id: v
+          fetch-depth: 0
+      - name: Find the maintenance-10.x build of this feature commit
+        id: v
         run: |
-          echo "version=$(grep project CMakeLists.txt | awk -F VERSION '{ gsub(/[ \t)]/, "", $2); print $2 }')" >> $GITHUB_OUTPUT
+          git fetch -q https://github.com/iNavFlight/inav.git maintenance-10.x:refs/up/m10 next-10.1:refs/up/n101
+          EXP=origin/feature/dji-rc-headtracker-experimental
+          git diff --name-only $(git merge-base $EXP refs/up/m10) $(git merge-base $SHA refs/up/n101) > upstream.txt
+          for C in $(git rev-list --first-parent -n 50 $EXP); do
+            if [ -z "$(git diff --name-only $C $SHA | grep -vxFf upstream.txt)" ]; then REF=$C; break; fi
+          done
+          if [ -z "$REF" ]; then
+            echo "::error::No experimental commit has the head tracker code of feature ${SHA::7}"; exit 1
+          fi
+          echo "::notice::Release built from experimental ${REF::9}"
+          echo "ref=$REF" >> $GITHUB_OUTPUT
+          echo "version=$(git show $REF:CMakeLists.txt | grep project | awk -F VERSION '{ gsub(/[ \t)]/, "", $2); print $2 }')" >> $GITHUB_OUTPUT
           echo "suffix=ci-$(date +%Y%m%d)-${SHA::7}" >> $GITHUB_OUTPUT
+
+  next-10-1:
+    name: next-10.1 check of feature
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/dji-rc-headtracker'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - name: Merge upstream next-10.1, as the upstream PR does
+        run: git fetch -q https://github.com/iNavFlight/inav.git next-10.1 && git -c user.name=ci -c user.email=ci@localhost merge -q --no-edit FETCH_HEAD
+      - run: sudo apt-get update && sudo apt-get -y install ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: downloads
+          key: ${{ runner.os }}-downloads-${{ hashFiles('CMakeLists.txt') }}-${{ hashFiles('**/cmake/*') }}
+      - name: Build H7, F7, F4 and AT32 targets
+        run: mkdir -p build && cd build && cmake -DWARNINGS_AS_ERRORS=ON -G Ninja .. && ninja -j$(nproc) TBS_LUCID_H7_WING_MINI MATEKF722SE MATEKF405 NEUTRONRCF435MINI
+      - name: Build SITL
+        run: mkdir -p build_SITL && cd build_SITL && cmake -DSITL=ON -DWARNINGS_AS_ERRORS=ON -G Ninja .. && ninja -j$(nproc)
+      - name: Unit tests
+        run: mkdir -p build_test && cd build_test && cmake -DTOOLCHAIN=none -G Ninja .. && ninja check
 
   firmware:
     needs: prep
@@ -55,7 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ needs.prep.outputs.ref }}
       - run: sudo apt-get update && sudo apt-get -y install ninja-build
       - uses: actions/cache@v4
         with:
@@ -83,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ needs.prep.outputs.ref }}
       - run: sudo apt-get update && sudo apt-get -y install ninja-build
       - name: Build SITL
         run: |
@@ -105,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ needs.prep.outputs.ref }}
       - uses: egor-tensin/setup-cygwin@v4
         with:
           packages: cmake ruby ninja gcc-g++ rubygems
@@ -134,6 +179,7 @@ jobs:
       OTHER_REPO: ${{ github.repository_owner }}/inav-configurator
       VERSION: ${{ needs.prep.outputs.version }}
       SUFFIX: ${{ needs.prep.outputs.suffix }}
+      TARGET: ${{ needs.prep.outputs.ref }}
       TITLE: INAV ${{ needs.prep.outputs.version }} headtracker test build
     steps:
       - uses: actions/download-artifact@v4
@@ -167,4 +213,4 @@ jobs:
           for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft and .author.login == "github-actions[bot]") | .id'); do
             gh api -X DELETE "repos/$GH_REPO/releases/$id"
           done
-          gh release create "$TAG" files/* --draft --prerelease --target "$SHA" --title "$TITLE ($S7)" --notes-file notes.md
+          gh release create "$TAG" files/* --draft --prerelease --target "$TARGET" --title "$TITLE ($S7)" --notes-file notes.md
