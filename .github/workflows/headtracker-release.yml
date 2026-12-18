@@ -10,9 +10,9 @@ name: Headtracker draft release
 # push to feature updates that PR. The build checks out the exact feature commit.
 #
 # Notes: release-notes/<short sha>.md on release-automation if it exists,
-# otherwise the notes of the latest published release, with the commit, the
-# date and the link to the matching Configurator build updated and any
-# "Changes since" section dropped.
+# otherwise the notes of the latest published release, word for word except
+# the commit, the date, the images (docs at this commit) and the link to the
+# matching Configurator build.
 
 on:
   pull_request:
@@ -155,15 +155,13 @@ jobs:
           if gh api "repos/$GH_REPO/contents/release-notes/$S7.md?ref=$BASE_REF" -H "Accept: application/vnd.github.raw" > notes.md 2>/dev/null; then
             echo "Notes from release-notes/$S7.md"
           else
-            read -r OLD_TAG OLD_SHA <<< "$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select(.draft | not)] | max_by(.published_at) | "\(.tag_name) \(.target_commitish)"')"
+            OLD_TAG=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select(.draft | not)] | max_by(.published_at) | .tag_name')
             OLD7=${OLD_TAG##*-}
             OTHER7=$(gh api "repos/$OTHER_REPO/commits/feature%2Fdji-rc-headtracker" --jq '.sha[0:7]')
             echo "Notes copied from $OLD_TAG, Configurator link to $OTHER7"
             gh api "repos/$GH_REPO/releases/tags/$OLD_TAG" --jq .body > notes.md
-            sed -i -E -e "s/$OLD_SHA/$SHA/g" -e "s/ci-[0-9]{8}-$OLD7/$SUFFIX/g" -e "s/$OLD7/$S7/g" \
+            sed -i -E -e "s#(raw.githubusercontent.com/$GH_REPO/)[0-9a-f]{40}#\1$SHA#g" -e "s/ci-[0-9]{8}-$OLD7/$SUFFIX/g" -e "s/$OLD7/$S7/g" \
               -e "s#($OTHER_REPO/releases/tag/[^)[:space:]]*-)[0-9a-f]+#\1$OTHER7#g" notes.md
-            # A copied "Changes since ..." section belongs to the old build
-            awk '/^## /{skip=/^## Changes since/} !skip' notes.md > n && mv n notes.md
           fi
           # Replace the previous automatic draft. Published releases are never touched.
           for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft and .author.login == "github-actions[bot]") | .id'); do
