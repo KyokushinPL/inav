@@ -19,7 +19,7 @@
  * Head tracking from three channels. Two headtracker_type values:
  *   DJI_RC   reads three receiver channels (DJI RC FPV3, ELRS or any receiver).
  *   SBUS     reads a head tracker's SBUS output on a hardware UART that the user
- *            assigns with "serial N HEADTRACKER_SBUS" (function bit 30). RX only.
+ *            assigns with "serial N HEADTRACKER_SBUS" (function bit 13). RX only.
  *            The air unit sends SBUS flipped, so RX must flip it back: F7/H7
  *            do that on their own, F4/AT32 need a hardware inverter on that UART.
  *            headtracker_sbus_mode sets the speed (STANDARD or FAST). Its
