@@ -413,7 +413,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         // receiver value, keep the last good one, for at most MAX_INVALID_RX_PULSE_TIME; after that
         // the next new frame is judged again, so a held bad frame alone never moves the camera.
         // A new frame near where the head would be had it turned on as fast is the head (bad frames
-        // in a fast turn): the camera catches up at once, keeping the turns.
+        // in a fast turn), but only within the hold time: after that the head's rate is old news.
         // Pitch never jumps near straight up: its own step tells.
         limit = htTurnBetween(goodFrame[0], pose) / rad + slack;   // the head's turn
         // A bad frame coasts on as far as the head is sure to have turned since the last good one, even
@@ -422,13 +422,13 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         int16_t coast[3], ahead[3];
         for (int i = 0; i < 3; i++) {
             coast[i] = htShortWay(goodFrame[0][i] + lrintf(copysignf(MAX(0, fabsf(headRate[i]) * t - HT_MAX_DECEL * t * t / 2), headRate[i])));
-            ahead[i] = htShortWay(goodFrame[0][i] + lrintf(headRate[i] * t));    // or turned on as fast
+            ahead[i] = htShortWay(goodFrame[0][i] + constrain(lrintf(headRate[i] * t), -HT_CIRCLE / 2, HT_CIRCLE / 2));    // or turned on as fast, at most half a turn
         }
         bool far = tracking && htTurnBetween(coast, pose) > HT_BAD_STEP * rad;   // an axis that is off counts as straight ahead and level
         for (int k = 0; k < HT_REFS; k++) {
             far = far && htTurnBetween(goodFrame[k], pose) > HT_BAD_STEP * rad;
         }
-        const bool bad = far && (!newFrame || htTurnBetween(ahead, pose) > HT_BAD_STEP * rad);
+        const bool bad = far && (!newFrame || t > MS2US(MAX_INVALID_RX_PULSE_TIME) || htTurnBetween(ahead, pose) > HT_BAD_STEP * rad);
         if (bad && (!newFrame || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
             pose[0] = coast[0];
             pose[1] = ABS(htShortWay(pose[1] - coast[1])) > HT_BAD_STEP ? coast[1] : pose[1];
