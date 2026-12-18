@@ -1,0 +1,172 @@
+name: Headtracker draft release
+
+# Builds every push to feature/dji-rc-headtracker and creates a DRAFT
+# pre-release with all hex files and SITL attached. It never publishes.
+#
+# This file lives only on the release-automation branch, never on the feature
+# branch, so it stays out of the upstream PR. A draft PR in this fork,
+# feature/dji-rc-headtracker -> release-automation, runs it: pull_request
+# workflows come from the PR's merge commit, which has this file, and every
+# push to feature updates that PR. The build checks out the exact feature commit.
+#
+# Notes: release-notes/<short sha>.md on release-automation if it exists,
+# otherwise the notes of the latest published release, with the commit, the
+# date and the link to the matching Configurator build updated and any
+# "Changes since" section dropped.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [release-automation]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headtracker-release
+  cancel-in-progress: true
+
+env:
+  SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  prep:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/dji-rc-headtracker'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      suffix: ${{ steps.v.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - id: v
+        run: |
+          echo "version=$(grep project CMakeLists.txt | awk -F VERSION '{ gsub(/[ \t)]/, "", $2); print $2 }')" >> $GITHUB_OUTPUT
+          echo "suffix=ci-$(date +%Y%m%d)-${SHA::7}" >> $GITHUB_OUTPUT
+
+  firmware:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        id: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - run: sudo apt-get update && sudo apt-get -y install ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: downloads
+          key: ${{ runner.os }}-downloads-${{ hashFiles('CMakeLists.txt') }}-${{ hashFiles('**/cmake/*') }}
+      - name: Build targets (${{ matrix.id }})
+        run: mkdir -p build && cd build && cmake -DWARNINGS_AS_ERRORS=ON -DCI_JOB_INDEX=${{ matrix.id }} -DCI_JOB_COUNT=${{ strategy.job-total }} -DBUILD_SUFFIX=${{ needs.prep.outputs.suffix }} -DMAIN_COMPILE_OPTIONS=-pipe -G Ninja .. && ninja -j$(nproc) ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hex-${{ matrix.id }}
+          path: build/*.hex
+          retention-days: 1
+
+  sitl-linux:
+    needs: prep
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: SITL-Linux
+          - os: ubuntu-22.04-arm
+            name: SITL-Linux-aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - run: sudo apt-get update && sudo apt-get -y install ninja-build
+      - name: Build SITL
+        run: |
+          mkdir -p build_SITL && cd build_SITL && cmake -DSITL=ON -DWARNINGS_AS_ERRORS=ON -G Ninja .. && ninja -j$(nproc)
+          for f in *_SITL; do mv $f $(echo $f | sed -e 's/_[0-9]\+\.[0-9]\+\.[0-9]\+//'); done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inav-${{ needs.prep.outputs.version }}-${{ needs.prep.outputs.suffix }}_${{ matrix.name }}
+          path: build_SITL/*_SITL
+          retention-days: 1
+
+  sitl-windows:
+    needs: prep
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: C:\tools\cygwin\bin\bash.exe -o igncr '{0}'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: egor-tensin/setup-cygwin@v4
+        with:
+          packages: cmake ruby ninja gcc-g++ rubygems
+      - name: Build SITL
+        run: |
+          gem install getoptlong && mkdir -p build_SITL && cd build_SITL && cmake -DSITL=ON -DWARNINGS_AS_ERRORS=ON -G Ninja .. && ninja -j4
+          for f in *_SITL.exe; do mv $f $(echo $f | sed -e 's/_[0-9]\+\.[0-9]\+\.[0-9]\+//'); done
+          cp /bin/cygwin1.dll .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inav-${{ needs.prep.outputs.version }}-${{ needs.prep.outputs.suffix }}_SITL-WIN
+          path: |
+            build_SITL/*.exe
+            build_SITL/cygwin1.dll
+          retention-days: 1
+
+  release:
+    needs: [prep, firmware, sitl-linux, sitl-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      OTHER_REPO: ${{ github.repository_owner }}/inav-configurator
+      VERSION: ${{ needs.prep.outputs.version }}
+      SUFFIX: ${{ needs.prep.outputs.suffix }}
+      TITLE: INAV ${{ needs.prep.outputs.version }} headtracker test build
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Collect files
+        run: |
+          mkdir files
+          mv dl/hex-*/*.hex files/
+          chmod +x dl/*_SITL-Linux*/*
+          for d in dl/*_SITL-*; do (cd "$d" && zip -qr "$GITHUB_WORKSPACE/files/${d#dl/}.zip" .); done
+      - name: Create draft release
+        run: |
+          S7=${SHA::7}
+          TAG=$VERSION-headtracker-$S7
+          if gh api "repos/$GH_REPO/releases/tags/$TAG" --silent 2>/dev/null; then
+            echo "::notice::$TAG is already published, nothing to do"; exit 0
+          fi
+          if gh api "repos/$GH_REPO/contents/release-notes/$S7.md?ref=$BASE_REF" -H "Accept: application/vnd.github.raw" > notes.md 2>/dev/null; then
+            echo "Notes from release-notes/$S7.md"
+          else
+            read -r OLD_TAG OLD_SHA <<< "$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select(.draft | not)] | max_by(.published_at) | "\(.tag_name) \(.target_commitish)"')"
+            OLD7=${OLD_TAG##*-}
+            OTHER7=$(gh api "repos/$OTHER_REPO/commits/feature%2Fdji-rc-headtracker" --jq '.sha[0:7]')
+            echo "Notes copied from $OLD_TAG, Configurator link to $OTHER7"
+            gh api "repos/$GH_REPO/releases/tags/$OLD_TAG" --jq .body > notes.md
+            sed -i -E -e "s/$OLD_SHA/$SHA/g" -e "s/ci-[0-9]{8}-$OLD7/$SUFFIX/g" -e "s/$OLD7/$S7/g" \
+              -e "s#($OTHER_REPO/releases/tag/[^)[:space:]]*-)[0-9a-f]+#\1$OTHER7#g" notes.md
+            # A copied "Changes since ..." section belongs to the old build
+            awk '/^## /{skip=/^## Changes since/} !skip' notes.md > n && mv n notes.md
+          fi
+          # Replace the previous automatic draft. Published releases are never touched.
+          for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft and .author.login == "github-actions[bot]") | .id'); do
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "$TAG" files/* --draft --prerelease --target "$SHA" --title "$TITLE ($S7)" --notes-file notes.md
