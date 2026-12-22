@@ -27,6 +27,7 @@ Ratio 1: a ±180° head turn is full travel. Raise `headtracker_pan_ratio`, `hea
 * **Channel 0:** axis off, outputs 0 (1500 µs). Only set 0 if your tracker does NOT send that axis (then 0 is required), or for a tilt-only serial gimbal (see [Gimbal requirements](#gimbal-requirements)). A 3-axis tracker gives the best tracking on every gimbal, including 1- and 2-axis gimbals and pan servos. With an axis at 0, the camera can swing:
   * when you look near straight up or down
   * when you turn more than 270° (e.g. a swivel chair). It then swings back to the other side.
+* **Full turns** (e.g. a swivel chair): after more than 270°, a 3-axis gimbal swings back once, fast, when your head is level. Other gimbals wait at their end until you turn back or recenter.
 
 Check servo directions and end points on the bench, propeller removed.
 

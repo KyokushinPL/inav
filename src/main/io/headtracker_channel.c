@@ -103,6 +103,7 @@ typedef struct {
 static int16_t goodFrame[HT_REFS][3];  // the goggles' last different frames that the head can have made
 static timeUs_t goodFrameUs;
 static bool htRamp;             // catching up after frames taken where the head was turning to: at HT_RAMP_STEP, not at once
+static bool htUpright;          // on the way to the upright form the goggles send: straight there, no other form
 static timeUs_t goodStepUs;             // when the last good new frame came
 static float headRate[3];               // the head's turn rate then, less what the fastest stop takes off (per us)
 static timeUs_t lastSampleUs;           // when the last new sample came: the slack is per time, not per sample
@@ -311,7 +312,7 @@ static bool htPanRollTilt(int16_t pose[3], bool noPan)
     // since the last sample, so roll goes on. With pan only where that roll carries on from the last sample: after a
     // restart on a bad frame tilt can jump without any roll, and the camera would stay upside down.
     const bool goOn = noPan && cr < 0;     // past 90 deg roll the Judge's route goes on, also across a restart
-    const bool on = axes[1].started || goOn;
+    const bool on = (axes[1].started && !htUpright) || goOn;
     const bool upright = htRamp && !on && ABS(pose[1]) > HT_CIRCLE / 4 && ABS(axes[1].output) < HT_CIRCLE / 4;   // a restart while ramping doesn't turn an upright camera upside down
     const bool rollOn = noPan || ABS(htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].lastRaw)) < HT_CIRCLE / 4;
     const int16_t half = upright || (on && rollOn && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;
@@ -466,6 +467,19 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     }
     const uint8_t mixed = htMixedAxes();
     const bool panRollTilt = allOn && (mixed & 4);
+    // Goggles turned by hand can leave tilt or roll a turn on, or all axes in the upside-down form: the outputs then stay at
+    // their ends. Level again, or on a recenter there, start again upright, the short way.
+    const bool level = ABS(pose[1]) < HT_CIRCLE / 8 && ABS(pose[2]) < HT_CIRCLE / 8;
+    const bool over = ABS(htShortWay(axes[2].lastRaw)) > HT_CIRCLE / 4 && ABS(axes[2].angle) > HT_CIRCLE * 3 / 8;
+    bool wound = over || ABS(axes[1].angle) > HT_CIRCLE * 3 / 4 || ABS(axes[2].angle) > HT_CIRCLE * 3 / 4;
+    // PAN CASE: the same for pan of a 3-axis gimbal after more than 270 deg of yaw (a swivel chair). The camera swings back once,
+    // fast. To turn it off, delete the next line: pan then waits at its end until the head turns back or a recenter.
+    wound = wound || (panRollTilt && (mixed & 7) != 6 && ABS(axes[0].angle) > HT_CIRCLE * 3 / 4);
+    wound = wound && allOn && level;
+    for (int i = 0; i < 3; i++) {
+        axes[i].started = axes[i].started && !wound;
+    }
+    htUpright = wound || (setZero ? level : htUpright && (axes[0].catchUp || axes[1].catchUp || axes[2].catchUp));
     const bool goOn = panRollTilt && htPanRollTilt(pose, (mixed & 7) == 6);    // the Judge also picks the form
     for (int i = 0; i < 3; i++) {
         htAxis_t *a = &axes[i];
@@ -476,7 +490,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         if (!allOn && ABS(angle[i]) > HT_CIRCLE * 3 / 4) {
             angle[i] -= angle[i] > 0 ? HT_CIRCLE : -HT_CIRCLE;
         }
-        fullPose = fullPose && allOn && a->started && !(mixed & 4) && mixed != 2;   // nothing to work around with a roll axis, or tilt alone (no pan to lag behind)
+        fullPose = fullPose && allOn && a->started && !htUpright && !(mixed & 4) && mixed != 2;   // nothing to work around with a roll axis, or tilt alone (no pan to lag behind)
     }
     if (fullPose) {
         const int16_t twin[3] = { pose[0] + HT_CIRCLE / 2, (pose[1] < 0 ? -HT_CIRCLE / 2 : HT_CIRCLE / 2) - pose[1], pose[2] + HT_CIRCLE / 2 };
