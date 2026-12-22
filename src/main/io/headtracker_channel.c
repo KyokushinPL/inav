@@ -287,13 +287,23 @@ static uint8_t htMixedAxes(void)
 
 // The goggles' yaw, pitch, roll (Z-Y-X) as the pan, tilt, roll of a pan, roll, tilt gimbal (Z-X-Y):
 // the same head pose, smooth through straight up and down and over the top.
+static bool htOver;         // 3-axis: past 90 deg of raw roll the head has tilted over the top, not rolled over
 static float htTiltOver;    // The Judge: a roll, tilt gimbal past 90 deg roll goes on upside down (0), or tilt over the top (+-pi: which way)
 
 static bool htPanRollTilt(int16_t pose[3], bool noPan)
 {
     const float sy = sin_approx(pose[0] * rad), cy = cos_approx(pose[0] * rad);
     const float sp = sin_approx(pose[1] * rad), cp = cos_approx(pose[1] * rad);
-    const float sr = sin_approx(pose[2] * rad), cr = cos_approx(pose[2] * rad);
+    float sr = sin_approx(pose[2] * rad), cr = cos_approx(pose[2] * rad);
+    if (!noPan) {
+        // 3-axis gimbals roll to 60 deg. With the head rolled further, roll waits there, and pan and tilt keep the camera on
+        // what the head looks at: the exact angles would turn pan and tilt half round as the head rolls past 90.
+        const float end = sqrtf(MAX(0.25f - sq(sp), 0)) / MAX(cp, 0.5f);    // the raw roll's cosine there
+        htOver = cr < 0 && (htOver || sq(sp) > 0.25f);
+        const float c = htOver ? MIN(cr, -end) : MAX(cr, end);
+        sr = c != cr ? copysignf(sqrtf(1 - sq(c)), cr < 0 && !htOver ? axes[2].lastRaw : sr) : sr;
+        cr = c;
+    }
     pose[0] = lrintf(atan2_approx(sy * cr - cy * sp * sr, cy * cr + sy * sp * sr) / rad);
     // Without pan (a roll, tilt gimbal), tilt past 60 deg roll leans toward level: near 90 it swings on any small turn.
     const float level = noPan ? copysignf(sqrtf(MAX(sq(cp * cr), 0.25f - sq(sp))), cp * cr) : cp * cr;
@@ -308,14 +318,12 @@ static bool htPanRollTilt(int16_t pose[3], bool noPan)
         pose[1] += lrintf(jt * k / rad);
         pose[2] += !htTiltOver ? lrintf(copysignf(2 * atan2_approx(ABS(sp), cp), sr) * k / rad) : 0;
     }
-    // The Judge's form: past 90 deg roll the other one (pan and tilt + 180, roll 180 - roll) where tilt would turn round
-    // since the last sample, so roll goes on. With pan only where that roll carries on from the last sample: after a
-    // restart on a bad frame tilt can jump without any roll, and the camera would stay upside down.
+    // The Judge's form without pan: past 90 deg roll the other one (tilt + 180, roll 180 - roll) where tilt would turn round
+    // since the last sample, so roll goes on.
     const bool goOn = noPan && cr < 0;     // past 90 deg roll the Judge's route goes on, also across a restart
     const bool on = (axes[1].started && !htUpright) || goOn;
     const bool upright = htRamp && !on && ABS(pose[1]) > HT_CIRCLE / 4 && ABS(axes[1].output) < HT_CIRCLE / 4;   // a restart while ramping doesn't turn an upright camera upside down
-    const bool rollOn = noPan || ABS(htShortWay(HT_CIRCLE / 2 - pose[2] - axes[2].lastRaw)) < HT_CIRCLE / 4;
-    const int16_t half = upright || (on && rollOn && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4) ? HT_CIRCLE / 2 : 0;
+    const int16_t half = noPan && (upright || (on && ABS(htShortWay(pose[1] - axes[1].lastRaw)) > HT_CIRCLE / 4)) ? HT_CIRCLE / 2 : 0;
     const int16_t twin[3] = { pose[0] + half, pose[1] + half, half ? half - pose[2] : pose[2] };
     memcpy(pose, twin, sizeof(twin));
     return goOn;

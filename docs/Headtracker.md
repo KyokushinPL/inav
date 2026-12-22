@@ -16,7 +16,7 @@ Ratio 1: a ±180° head turn is full travel. Raise `headtracker_pan_ratio`, `hea
 
 ## Gimbal requirements
 
-* **3-axis:** pan, roll, tilt from the base to the camera, like the Walksnail GM series. Used when a mixer rule uses `Head Tracker Roll`, or a serial gimbal port is active and `GIMBAL HEADTRACKER` is assigned.
+* **3-axis:** pan, roll, tilt from the base to the camera, like the Walksnail GM series. Used when a mixer rule uses `Head Tracker Roll`, or a serial gimbal port is active and `GIMBAL HEADTRACKER` is assigned. Roll stops at 60° of head roll, as on these gimbals; the camera still looks where you look.
 * **Roll on the camera** (pan, tilt, roll): use it as 2-axis, without a `Head Tracker Roll` rule.
 * **2-axis and 1-axis:** any build. Tilt-only (for example the Caddx GM1): only a `Head Tracker Tilt` rule.
 * **Tilt-only serial gimbal:** set `headtracker_yaw_channel` and `headtracker_roll_channel` to 0, even if the tracker sends them. A serial gimbal has no mixer rules to show it is tilt-only, so this keeps pan and roll at center and makes tilt follow the head's pitch.
