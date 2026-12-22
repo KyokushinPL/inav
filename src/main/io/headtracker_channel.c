@@ -302,7 +302,7 @@ static bool htPanRollTilt(int16_t pose[3], bool noPan)
         const float end = sqrtf(MAX(0.25f - sq(sp), 0)) / MAX(cp, 0.5f);    // the raw roll's cosine there
         htOver = cr >= 0 ? 0 : htOver > 0 || sq(sp) > (htOver ? 0.95f : 0.25f) ? 1 : -1;
         const float c = htOver > 0 ? MIN(cr, -end) : MAX(cr, end) + MIN(cr, 0) * MAX(sq(sp) - 0.25f, 0) / 0.7f;
-        sr = c != cr ? copysignf(sqrtf(1 - sq(c)), htOver < 0 ? axes[2].lastRaw : sr) : sr;
+        sr = c != cr ? copysignf(sqrtf(1 - sq(c)), htOver < 0 && axes[2].started ? axes[2].lastRaw : sr) : sr;   // a start takes the head's side
         cr = c;
     }
     pose[0] = lrintf(atan2_approx(sy * cr - cy * sp * sr, cy * cr + sy * sp * sr) / rad);
