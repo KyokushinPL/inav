@@ -287,7 +287,7 @@ static uint8_t htMixedAxes(void)
 
 // The goggles' yaw, pitch, roll (Z-Y-X) as the pan, tilt, roll of a pan, roll, tilt gimbal (Z-X-Y):
 // the same head pose, smooth through straight up and down and over the top.
-static bool htOver;         // 3-axis: past 90 deg of raw roll the head has tilted over the top, not rolled over
+static int8_t htOver;       // 3-axis: past 90 deg of raw roll the head has tilted over the top (1) or rolled over (-1)
 static float htTiltOver;    // The Judge: a roll, tilt gimbal past 90 deg roll goes on upside down (0), or tilt over the top (+-pi: which way)
 
 static bool htPanRollTilt(int16_t pose[3], bool noPan)
@@ -297,11 +297,12 @@ static bool htPanRollTilt(int16_t pose[3], bool noPan)
     float sr = sin_approx(pose[2] * rad), cr = cos_approx(pose[2] * rad);
     if (!noPan) {
         // 3-axis gimbals roll to 60 deg. With the head rolled further, roll waits there, and pan and tilt keep the camera on
-        // what the head looks at: the exact angles would turn pan and tilt half round as the head rolls past 90.
+        // what the head looks at: the exact angles would turn pan and tilt half round as the head rolls past 90. Rolled over
+        // and then pitched more than 30 deg, the camera goes to the exact angles bit by bit, or a small nod would swing it.
         const float end = sqrtf(MAX(0.25f - sq(sp), 0)) / MAX(cp, 0.5f);    // the raw roll's cosine there
-        htOver = cr < 0 && (htOver || sq(sp) > 0.25f);
-        const float c = htOver ? MIN(cr, -end) : MAX(cr, end);
-        sr = c != cr ? copysignf(sqrtf(1 - sq(c)), cr < 0 && !htOver ? axes[2].lastRaw : sr) : sr;
+        htOver = cr >= 0 ? 0 : htOver > 0 || sq(sp) > (htOver ? 0.95f : 0.25f) ? 1 : -1;
+        const float c = htOver > 0 ? MIN(cr, -end) : MAX(cr, end) + MIN(cr, 0) * MAX(sq(sp) - 0.25f, 0) / 0.7f;
+        sr = c != cr ? copysignf(sqrtf(1 - sq(c)), htOver < 0 ? axes[2].lastRaw : sr) : sr;
         cr = c;
     }
     pose[0] = lrintf(atan2_approx(sy * cr - cy * sp * sr, cy * cr + sy * sp * sr) / rad);
@@ -487,6 +488,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     for (int i = 0; i < 3; i++) {
         axes[i].started = axes[i].started && !wound;
     }
+    // Level again with pan of a 3-axis gimbal more than 60 deg behind: catch up at full speed, following on would take seconds.
+    axes[0].catchUp = axes[0].catchUp || (panRollTilt && level && (mixed & 7) != 6 && ABS(constrain(axes[0].angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[0].output) > HT_CIRCLE / 6);
     htUpright = wound || (setZero ? level : htUpright && (axes[0].catchUp || axes[1].catchUp || axes[2].catchUp));
     const bool goOn = panRollTilt && htPanRollTilt(pose, (mixed & 7) == 6);    // the Judge also picks the form
     for (int i = 0; i < 3; i++) {
