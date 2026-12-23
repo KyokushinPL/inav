@@ -458,9 +458,10 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         } else {
             // Good, or still elsewhere after that: then start again from there, as after a pause
             // (the short way from the center: what came before may have been garbage). An axis
-            // past its end stop keeps its turns, so it stays there until the head comes back.
+            // past its end stop keeps its turns, so it stays there until the head comes back, unless
+            // no other frame has confirmed the first one after a start: that was the bad one.
             for (int i = 0; i < 3; i++) {
-                axes[i].started = axes[i].started && (!bad || ABS(axes[i].angle) > HEADTRACKER_RANGE_MAX);
+                axes[i].started = axes[i].started && (!bad || (ABS(axes[i].angle) > HEADTRACKER_RANGE_MAX && memcmp(goodFrame[0], goodFrame[1], sizeof(goodFrame[0])) != 0));
                 axes[i].catchUp = axes[i].catchUp || far;
             }
             htRamp = (htRamp && tracking) || (far && !bad);
