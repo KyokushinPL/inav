@@ -491,7 +491,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     const uint8_t mixed = htMixedAxes();
     const bool panRollTilt = allOn && (mixed & 4);
     // Goggles turned by hand can leave tilt or roll a turn on, or all axes in the upside-down form: the outputs then stay at
-    // their ends. Level again, or on a recenter there, start again upright, the short way.
+    // their ends. Level again, or on a recenter with the head pitched less than 45 deg, start again upright, the short way.
     const bool level = ABS(pose[1]) < HT_CIRCLE / 8 && ABS(pose[2]) < HT_CIRCLE / 8;
     const bool over = ABS(htShortWay(axes[2].lastRaw)) > HT_CIRCLE / 4 && ABS(axes[2].angle) > HT_CIRCLE * 3 / 8;
     bool wound = over || ABS(axes[1].angle) > HT_CIRCLE * 3 / 4 || ABS(axes[2].angle) > HT_CIRCLE * 3 / 4;
@@ -504,7 +504,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     }
     // Level again with pan of a 3-axis gimbal more than 60 deg behind: catch up at full speed, following on would take seconds.
     axes[0].catchUp = axes[0].catchUp || (panRollTilt && level && (mixed & 7) != 6 && ABS(constrain(axes[0].angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[0].output) > HT_CIRCLE / 6);
-    htUpright = wound || (setZero ? level : htUpright && (axes[0].catchUp || axes[1].catchUp || axes[2].catchUp));
+    htUpright = wound || (setZero ? ABS(pose[1]) < HT_CIRCLE / 8 : htUpright && (axes[0].catchUp || axes[1].catchUp || axes[2].catchUp));
     const bool goOn = panRollTilt && htPanRollTilt(pose, (mixed & 7) == 6);    // the Judge also picks the form
     if (panZero) {
         // The goggles were switched on again and count yaw from a new zero: where the head looks now is the center of pan.
