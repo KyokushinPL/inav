@@ -478,7 +478,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
                 const float dt = cmpTimeUs(now, goodStepUs);
                 const bool steady = tracking && !bad && dt > 0 && dt < HT_SLACK_GAP_US && ABS(pose[1]) < HT_CIRCLE / 8 && ABS(pose[2]) < HT_CIRCLE / 8;
                 for (int i = 0; i < 3; i++) {
-                    lead[i] = constrain(lrintf(headRate[i] * dt), -HT_CIRCLE / 2, HT_CIRCLE / 2);   // a fast turn may pass 180 deg in a gap: the way it was turning, at most half a turn
+                    lead[i] = dt > MS2US(MAX_INVALID_RX_PULSE_TIME) ? 0 : constrain(lrintf(headRate[i] * dt), -HT_CIRCLE / 2, HT_CIRCLE / 2);   // a fast turn may pass 180 deg in a gap: the way it was turning, at most half a turn; after the hold time that is old news
                     const int32_t step = htShortWay(pose[i] - goodFrame[0][i]);
                     headRate[i] = steady && ABS(step) < HT_MAX_RATE * dt ? copysignf(MAX(0, ABS(step) / dt - HT_MAX_DECEL * dt / 2), step) : 0;
                 }
