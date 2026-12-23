@@ -16,17 +16,18 @@ Ratio 1: a ±180° head turn is full travel. Raise `headtracker_pan_ratio`, `hea
 
 ## Gimbal requirements
 
-* **3-axis:** pan, roll, tilt from the base to the camera, like the Walksnail GM series. Used when a mixer rule uses `Head Tracker Roll`, or a serial gimbal port is active and `GIMBAL HEADTRACKER` is assigned.
+* **3-axis:** pan, roll, tilt from the base to the camera, like the Walksnail GM series. Used when a mixer rule uses `Head Tracker Roll`, or a serial gimbal port is active and `GIMBAL HEADTRACKER` is assigned. Roll stops at 60° of head roll, as on these gimbals; the camera still looks where you look.
 * **Roll on the camera** (pan, tilt, roll): use it as 2-axis, without a `Head Tracker Roll` rule.
 * **2-axis and 1-axis:** any build. Tilt-only (for example the Caddx GM1): only a `Head Tracker Tilt` rule.
 * **Tilt-only serial gimbal:** set `headtracker_yaw_channel` and `headtracker_roll_channel` to 0, even if the tracker sends them. A serial gimbal has no mixer rules to show it is tilt-only, so this keeps pan and roll at center and makes tilt follow the head's pitch.
 
 # Safety
 
-* **Signal loss:** the outputs go to center. `SBUS`: no frame for 100 ms, or the failsafe flag. `DJI_RC`: no signal, invalid flight channels, or failsafe.
+* **Signal loss:** the outputs go to center. `SBUS`: no frame for 100 ms, or the failsafe flag. `DJI_RC`: no signal, invalid flight channels, or failsafe. Both: 1000 µs on the pitch channel for more than 0.3 s. DJI goggles send that for about 10 s after you switch them on, until head tracking runs. Where you look when it runs is then the center of pan. Tilt and roll keep their centers, and after any other signal loss pan does too.
 * **Channel 0:** axis off, outputs 0 (1500 µs). Only set 0 if your tracker does NOT send that axis (then 0 is required), or for a tilt-only serial gimbal (see [Gimbal requirements](#gimbal-requirements)). A 3-axis tracker gives the best tracking on every gimbal, including 1- and 2-axis gimbals and pan servos. With an axis at 0, the camera can swing:
   * when you look near straight up or down
   * when you turn more than 270° (e.g. a swivel chair). It then swings back to the other side.
+* **Full turns** (e.g. a swivel chair): after more than 270°, a 3-axis gimbal swings back once, fast, when your head is level. Other gimbals wait at their end until you turn back or recenter.
 
 Check servo directions and end points on the bench, propeller removed.
 
@@ -73,7 +74,7 @@ For `SBUS` and `DJI_RC`, one channel per axis:
 
 * **Angles:** yaw, pitch, roll (Z-Y-X), pitch within ±90°.
 * **Scale:** 1500 µs straight ahead, 1000 - 2000 µs for one full turn.
-* **Direction:** right, up and right tilt raise the value. Otherwise set `headtracker_reverse`, not a servo reverse.
+* **Direction:** right, up and right tilt raise the value. Otherwise set `headtracker_reverse` (`SBUS` only), not a servo reverse.
 
 DJI Goggles 3 / N3: leave `headtracker_reverse` on `NONE`.
 
@@ -114,7 +115,7 @@ Each change of the mode, on or off, sets the current head position as center. Us
 | `headtracker_yaw_channel` | 15 | 0 - 32 | Head yaw (pan). 0 = off |
 | `headtracker_roll_channel` | 16 | 0 - 32 | Head roll. 0 = off |
 | `headtracker_sbus_mode` | `FAST` | `STANDARD`, `FAST`, `STANDARD_INVERTED`, `FAST_INVERTED` | Goggles speed: `STANDARD` 100000, `FAST` 200000 baud. `_INVERTED` for a non-inverted signal |
-| `headtracker_reverse` | `NONE` | `NONE`, `PAN`, `TILT`, `ROLL`, `PAN_TILT`, `PAN_ROLL`, `TILT_ROLL`, `ALL` | Tracker axes that go the other way. `NONE` for DJI Goggles 3 / N3 |
+| `headtracker_reverse` | `NONE` | `NONE`, `PAN`, `TILT`, `PAN_TILT`, `ROLL`, `PAN_ROLL`, `TILT_ROLL`, `ALL` | Tracker axes that go the other way. `NONE` for DJI Goggles 3 / N3 |
 | `headtracker_pan_ratio`, `headtracker_tilt_ratio`, `headtracker_roll_ratio` | 1 | 0 - 5 | Output per head movement |
 
 # Troubleshooting
