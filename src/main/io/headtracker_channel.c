@@ -388,7 +388,7 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
     // but not one made while another headtracker_type is selected.
     const bool recenter = IS_RC_MODE_ACTIVE(BOXHEADTRACKERRECENTER);
     const bool recenterEdge = recenterPending || recenter != prevRecenter;
-    const bool setZero = htValid && recenterEdge;
+    bool setZero = htValid && recenterEdge;
     recenterPending = !htValid && recenterEdge && cfg->devType == htType;
     prevRecenter = recenter;
 
@@ -452,6 +452,8 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
         }
         const bool bad = noHead || (far && (!newFrame || t > MS2US(MAX_INVALID_RX_PULSE_TIME) || htTurnBetween(ahead, pose) > HT_BAD_STEP * rad));
         if (bad && (noHead || !newFrame || cmpTimeUs(now, goodFrameUs) <= MS2US(MAX_INVALID_RX_PULSE_TIME))) {
+            recenterPending = setZero;          // the head may be elsewhere: a recenter waits for the next good frame
+            setZero = false;
             pose[0] = coast[0];
             pose[1] = ABS(htShortWay(pose[1] - coast[1])) > HT_BAD_STEP ? coast[1] : pose[1];
             pose[2] = coast[2];
