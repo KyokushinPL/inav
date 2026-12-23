@@ -1,4 +1,4 @@
-> ⚠️ **Test build, not an official INAV release.** Built from `feature/dji-rc-headtracker` @ 7fc005b, on top of INAV `maintenance-10.x`. Use it with the matching [Configurator test build](https://github.com/KyokushinPL/inav-configurator/releases/tag/10.0.0-headtracker-e3975f6).
+> ⚠️ **Test build, not an official INAV release.** Built from `feature/dji-rc-headtracker` @ a5e37cd, on top of INAV `maintenance-10.x`. Use it with the matching [Configurator test build](https://github.com/KyokushinPL/inav-configurator/releases/tag/10.0.0-headtracker-e3975f6).
 
 ## What it does
 INAV reads the head position from **DJI Goggles 3 / N3** (through the O4 air unit) and moves a camera gimbal or any servo with it. The head position is available as the `Head Tracker Pan`, `Tilt` and `Roll` inputs in the Mixer tab, and drives a serial gimbal while `GIMBAL HEADTRACKER` is active.
@@ -31,19 +31,19 @@ The channels are goggles SBUS channels with `SBUS`, and receiver channels with `
 ## Setup in the Configurator
 1. **Ports** (SBUS only): select **SBUS Headtracker** in the Peripherals column of a free hardware UART, with no other function on it. The baud rate shown there is not used.
 
-   ![Ports tab with SBUS Headtracker on UART1](https://raw.githubusercontent.com/KyokushinPL/inav/7fc005be640aa35821403b86279fe225f92d9dcd/docs/assets/images/headtracker-ports.png)
+   ![Ports tab with SBUS Headtracker on UART1](https://raw.githubusercontent.com/KyokushinPL/inav/a5e37cd709c641fecdea7b1757c0f317a5354bd4/docs/assets/images/headtracker-ports.png)
 
 2. **Configuration > Headtracker**: set the type and the three channels. For SBUS, also set the SBUS mode to match the goggles. **Tracker axis reverse** is shown for SBUS only.
 
-   ![Headtracker type selector](https://raw.githubusercontent.com/KyokushinPL/inav/7fc005be640aa35821403b86279fe225f92d9dcd/docs/assets/images/headtracker-type.png)
+   ![Headtracker type selector](https://raw.githubusercontent.com/KyokushinPL/inav/a5e37cd709c641fecdea7b1757c0f317a5354bd4/docs/assets/images/headtracker-type.png)
 
-   ![Headtracker section with SBUS](https://raw.githubusercontent.com/KyokushinPL/inav/7fc005be640aa35821403b86279fe225f92d9dcd/docs/assets/images/headtracker-config-sbus.png)
+   ![Headtracker section with SBUS](https://raw.githubusercontent.com/KyokushinPL/inav/a5e37cd709c641fecdea7b1757c0f317a5354bd4/docs/assets/images/headtracker-config-sbus.png)
 
-   ![Headtracker section with DJI_RC](https://raw.githubusercontent.com/KyokushinPL/inav/7fc005be640aa35821403b86279fe225f92d9dcd/docs/assets/images/headtracker-config-rc.png)
+   ![Headtracker section with DJI_RC](https://raw.githubusercontent.com/KyokushinPL/inav/a5e37cd709c641fecdea7b1757c0f317a5354bd4/docs/assets/images/headtracker-config-rc.png)
 
 3. **Modes**: assign **HEADTRACKER RECENTER** to a momentary button. Each change of the switch makes the current head position the new center.
 
-   ![HEADTRACKER RECENTER in the Modes tab](https://raw.githubusercontent.com/KyokushinPL/inav/7fc005be640aa35821403b86279fe225f92d9dcd/docs/assets/images/headtracker-modes-recenter.png)
+   ![HEADTRACKER RECENTER in the Modes tab](https://raw.githubusercontent.com/KyokushinPL/inav/a5e37cd709c641fecdea7b1757c0f317a5354bd4/docs/assets/images/headtracker-modes-recenter.png)
 
 4. **Mixer**: add rules with the `Head Tracker` inputs, or use `GIMBAL HEADTRACKER` for a serial gimbal.
 
@@ -62,7 +62,7 @@ DJI Goggles 3 and Goggles N3 with the DJI O4 air unit PRO, RC-FPV3 and ELRS cont
 Full guide: [docs/Headtracker.md](https://github.com/KyokushinPL/inav/blob/feature/dji-rc-headtracker/docs/Headtracker.md)
 
 ## Files
-`inav_10.0.0_<TARGET>_ci-20261223-7fc005b.hex` for every CI target (including **TBS_LUCID_H7_WING_MINI**), plus SITL for Windows, Linux and Linux arm64.
+`inav_10.0.0_<TARGET>_ci-20261223-a5e37cd.hex` for every CI target (including **TBS_LUCID_H7_WING_MINI**), plus SITL for Windows, Linux and Linux arm64.
 
 ## Links
 Firmware PR iNavFlight/inav#12291 · Configurator PR iNavFlight/inav-configurator#2877
