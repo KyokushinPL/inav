@@ -598,7 +598,13 @@ static void htProcess(headTrackerDevice_t *dev, timeUs_t now)
             // Tilt aims at the gaze in the plane pan points in: the same as the goggles' pitch
             // while pan follows, and over the top instead of a swing while pan holds back.
             const float lag = (constrain(axes[0].angle, HEADTRACKER_RANGE_MIN, HEADTRACKER_RANGE_MAX) - axes[0].output) * rad;
-            const int32_t aim = fullPose && i == 1 ? htShortWay(lrintf(atan2_approx(sin_approx(pose[1] * rad), cos_approx(pose[1] * rad) * cos_approx(lag)) / rad) - pose[1]) : 0;
+            int32_t aim = fullPose && i == 1 ? htShortWay(lrintf(atan2_approx(sin_approx(pose[1] * rad), cos_approx(pose[1] * rad) * cos_approx(lag)) / rad) - pose[1]) : 0;
+            if (axes[0].catchUp && ABS(axes[0].angle - axes[0].output) <= HT_CIRCLE / 2) {
+                // But while pan jumps there (the link is back, a recenter), tilt stays between where it is and where it goes:
+                // over the top and back would look up or down on the way.
+                const int32_t way = axes[i].output - angle[i];
+                aim = constrain(aim, MIN(way, 0), MAX(way, 0));
+            }
             htTrackAxis(&axes[i], pose[i], angle[i], setZero, newSample, follow[i], aim, htRamp ? MAX(1, HT_MAX_STEP * gap[i] / most) : HT_MAX_STEP);
         }
     }
