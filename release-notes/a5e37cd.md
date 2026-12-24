@@ -57,7 +57,7 @@ CLI for SBUS: `serial N HEADTRACKER_SBUS` (N = UART index, 0 = UART1), then `set
 - Check the direction and end points of every servo on the bench, with the propeller removed, before flight.
 
 ## Tested hardware
-DJI Goggles 3 and Goggles N3 with the DJI O4 air unit PRO, RC-FPV3 and ELRS controller, C-20 Gimball, and 1-axis pan servo. Other SBUS head trackers should work if they send standard SBUS with one axis per channel (1500 µs straight ahead, 1000 - 2000 µs for a full turn).
+DJI Goggles 3 and Goggles N3 with the DJI O4 air unit PRO, RC-FPV3 and ELRS controller, C-20 and GM3 gimbals, and 1-axis pan servo. Other SBUS head trackers should work if they send standard SBUS with one axis per channel (1500 µs straight ahead, 1000 - 2000 µs for a full turn).
 
 Full guide: [docs/Headtracker.md](https://github.com/KyokushinPL/inav/blob/feature/dji-rc-headtracker/docs/Headtracker.md)
 
